@@ -1,6 +1,6 @@
 // 저장되는 모든 자료와 점수 규칙. 화면과 오디오는 모른다.
 import { dayKey, addDays } from './time.js';
-import { defaultRhythm } from './sequencer.js';
+import { defaultRhythm, fullRhythm } from './sequencer.js';
 import {
   PARTS, SKINS, ALBUM_MIN_BEATS, ALBUMS_ON_SALE, COPY_PRICE, MINUTES_PER_COPY, canMakeBeats,
 } from './game.js';
@@ -27,12 +27,21 @@ export const createState = () => ({
   ledger: [],
   live: null,
   rhythm: defaultRhythm(),
-  presets: [],
+  presets: [], // 재생목록의 곡: { id, name, rhythm, bars, list }
+  lists: [{ id: 'main', name: '기본' }],
+  listId: 'main',
+  stage: { auto: false, now: false }, // 자동 넘김, 마디를 기다리지 않고 바로 바꾸기
   owned: [],
   skins: ['march'],
   skin: 'march',
   beats: [],
   albums: [],
+  look: {}, // 앱의 모습(look.js). 비어 있으면 처음 모습
+  oldLooks: [],
+  chat: [],
+  askDraft: '',
+  requests: [],
+  learn: { step: 1, items: {}, ear: { right: 0, total: 0 }, read: [], exam: [] },
 });
 
 /** 불러온 자료에 빠진 칸을 채운다. 형식이 다르면 null. */
@@ -46,7 +55,11 @@ export function restore(raw) {
     out[key] = raw[key];
   }
   out.settings = { ...base.settings, ...raw.settings };
-  out.rhythm = { ...base.rhythm, ...raw.rhythm };
+  out.rhythm = fullRhythm(raw.rhythm);
+  out.stage = { ...base.stage, ...raw.stage };
+  out.learn = { ...base.learn, ...raw.learn };
+  if (!out.lists.length) out.lists = base.lists;
+  out.presets = out.presets.map(p => ({ bars: 8, list: 'main', ...p, rhythm: fullRhythm(p.rhythm) }));
   return out;
 }
 
@@ -77,7 +90,7 @@ export function finishPractice(state, run, rng = Math.random) {
   const before = cappedMinutes(daySeconds(state, day));
   state.sessions.push({
     id: run.id, day, startedAt: run.startedAt, seconds,
-    taskId: run.taskId ?? null, startBpm: run.startBpm, endBpm: run.endBpm,
+    taskId: run.taskId ?? null, itemId: run.itemId ?? null, startBpm: run.startBpm, endBpm: run.endBpm,
   });
   const after = cappedMinutes(daySeconds(state, day));
 
@@ -116,11 +129,56 @@ export function streak(state, today) {
   return n;
 }
 
+// ── 재생목록 ──────────────────────────────────────────
+export const songsOf = state => state.presets.filter(p => p.list === state.listId);
+
+/** 곡을 고르면 박자와 소리는 곡을 따르고, 크기·예비박·타이머·번쩍임은 지금 쓰는 대로 둔다. */
+export function songRhythm(state, song) {
+  const { volume, countIn, timer, flash, vibrate, ramp } = state.rhythm;
+  return { ...fullRhythm(song.rhythm), volume, countIn, timer, flash, vibrate, ramp: { ...ramp, on: false } };
+}
+
+export function addSong(state, name, bars = 8) {
+  const song = { id: newId(), name: name.trim(), rhythm: structuredClone({ ...state.rhythm, ramp: { ...state.rhythm.ramp, on: false } }), bars, list: state.listId };
+  state.presets.push(song);
+  return song;
+}
+
+/** 같은 목록 안에서 자리를 옮긴다. */
+export function moveSong(state, id, d) {
+  const mine = songsOf(state), i = mine.findIndex(p => p.id === id), other = mine[i + d];
+  if (!other) return;
+  const a = state.presets.indexOf(mine[i]), b = state.presets.indexOf(other);
+  [state.presets[a], state.presets[b]] = [other, mine[i]];
+}
+
+export function removeList(state, id) {
+  if (state.lists.length < 2) return false;
+  state.lists = state.lists.filter(l => l.id !== id);
+  state.presets = state.presets.filter(p => p.list !== id);
+  if (state.listId === id) state.listId = state.lists[0].id;
+  return true;
+}
+
+// ── 배우기 ────────────────────────────────────────────
+export const itemSeconds = (state, itemId) => state.sessions.reduce((sum, s) => (s.itemId === itemId ? sum + s.seconds : sum), 0);
+
+/** 틀리지 않고 친 빠르기를 남긴다. 5분 넘게 연습한 것이 목표에 닿으면 한 번만 점수를 준다. */
+export function recordBest(state, itemId, bpm, goal, today = dayKey()) {
+  const it = state.learn.items[itemId] ??= {};
+  const better = bpm > (it.best ?? 0);
+  if (better) it.best = bpm;
+  const enough = itemSeconds(state, itemId) >= TASK_SECONDS;
+  let points = 0;
+  if ((it.best ?? 0) >= goal && enough && !it.done) { it.done = today; points = post(state, `item:${itemId}`, PASS_POINTS, '배우기 목표 달성'); }
+  return { better, points, short: (it.best ?? 0) >= goal && !enough };
+}
+
 // ── 할 일 ─────────────────────────────────────────────
 export function makeTask(fields, lessonId = null) {
   return {
     id: newId(), lessonId, title: '', how: '', measures: null,
-    startBpm: null, goalBpm: null, curBpm: null, passRule: DEFAULT_PASS_RULE,
+    startBpm: null, goalBpm: null, curBpm: null, passRule: DEFAULT_PASS_RULE, itemId: null,
     quote: null, atSec: null, status: 'todo', passedDay: null, createdAt: Date.now(),
     ...fields,
   };

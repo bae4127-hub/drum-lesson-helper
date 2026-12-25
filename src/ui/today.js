@@ -2,12 +2,13 @@ import { h, icon, toast, sheet, field, stepper, choices, ask } from './dom.js';
 import { installCard } from './install.js';
 import { taskForm } from './lessons.js';
 import * as S from '../store.js';
+import { matchItem } from '../course.js';
 import { dayKey, addDays, daysUntil, weekday, WEEKDAYS } from '../time.js';
 
 const BASICS = [
-  { title: '싱글 스트로크 롤', how: '오른손 왼손을 번갈아 한 번씩. 소리 크기와 스틱 높이를 똑같이.' },
-  { title: '더블 스트로크 롤', how: '오른손 두 번, 왼손 두 번. 두 번째 소리가 작아지지 않게.' },
-  { title: '싱글 패러디들', how: '오왼오오 왼오왼왼. 첫 음에만 악센트.' },
+  { itemId: 'r1', title: '싱글 스트로크 롤', how: '오른손 왼손을 번갈아 한 번씩. 소리 크기와 스틱 높이를 똑같이.' },
+  { itemId: 'r6', title: '더블 스트로크 롤', how: '오른손 두 번, 왼손 두 번. 두 번째 소리가 작아지지 않게.' },
+  { itemId: 'r16', title: '싱글 패러디들', how: '오왼오오 왼오왼왼. 첫 음에만 악센트.' },
 ].map(b => ({ ...b, startBpm: 60, goalBpm: 80 }));
 
 export function render(app) {
@@ -28,15 +29,16 @@ export function render(app) {
     week(state, today, goalMinutes)),
     installCard(app),
     tasks.length
-      ? h('ol', { class: 'cards' }, tasks.map(t => card(app, t, today)))
-      : h('section', { class: 'empty' },
+      ? h('ol', { class: 'cards', 'data-part': 'tasks' }, tasks.map(t => card(app, t, today)))
+      : h('section', { class: 'empty', 'data-part': 'tasks' },
           h('p', {}, state.tasks.length ? '할 일을 모두 통과했어. 다음 레슨을 넣거나 하나 더 추가해 봐.' : '레슨 녹취록을 넣으면 여기에 오늘 할 일이 생겨.'),
           h('button', { class: 'btn primary', onclick: () => app.go('lessons', { name: 'add' }) }, '레슨 넣기'),
           !state.tasks.length && h('button', { class: 'btn', onclick: () => {
             state.tasks.push(...BASICS.map(b => S.makeTask(b)));
             app.save(); app.render();
           } }, '드럼 기본기 3개로 시작')),
-    h('div', { class: 'row wrap' },
+    h('div', { class: 'row wrap', 'data-part': 'actions' },
+      state.sessions.length > 0 && h('button', { class: 'btn quiet', onclick: () => app.sendReport() }, '부모님께 보내기'),
       h('button', { class: 'btn quiet', onclick: () => taskForm(app, null) }, icon('plus', 18), '할 일 추가'),
       tasks.length > 0 && h('button', { class: 'btn quiet', onclick: () => printNotes(tasks) }, '포스트잇 인쇄')));
 }
@@ -45,7 +47,7 @@ function week(state, today, goal) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const mins = days.map(d => Math.floor(S.daySeconds(state, d) / 60));
   const top = Math.max(goal, ...mins);
-  return h('section', { class: mins.some(Boolean) ? 'week' : 'week none', 'aria-label': `최근 7일 연습. 하루 목표 ${goal}분` },
+  return h('section', { class: mins.some(Boolean) ? 'week' : 'week none', 'data-part': 'week', 'aria-label': `최근 7일 연습. 하루 목표 ${goal}분` },
     days.map((d, i) => h('div', { class: d === today ? 'day now' : 'day' },
       h('b', {}, mins[i] || ''),
       h('i', { class: mins[i] >= goal ? 'bar full' : 'bar', style: { '--v': mins[i] / top } }),
@@ -55,6 +57,7 @@ function week(state, today, goal) {
 function card(app, t, today) {
   const done = S.taskSeconds(app.state, t.id, today);
   const passed = t.status !== 'todo';
+  const known = t.itemId ?? matchItem(t.title); // 이름을 아는 연습이면 악보를 이어 준다
   const audible = t.lessonId && t.atSec !== null && app.state.lessons.find(l => l.id === t.lessonId)?.audio;
   return h('li', { class: passed ? 'card passed' : 'card' },
     h('div', { class: 'card-head' },
@@ -65,8 +68,9 @@ function card(app, t, today) {
     t.how && h('p', {}, t.how),
     !passed && h('p', { class: 'rule' }, `통과 기준: ${t.passRule}`),
     h('div', { class: 'row' },
+      !t.itemId && known && h('button', { class: 'btn', onclick: () => app.go('learn', { name: 'item', id: known, taskId: t.id }) }, '악보 보기'),
       audible && h('button', { class: 'btn', onclick: () => app.playLesson(t.lessonId, t.atSec) }, icon('play', 18), '선생님 말씀'),
-      !passed && h('button', { class: 'btn primary', onclick: () => app.practice.startTask(t.id) }, '연습 시작')));
+      !passed && h('button', { class: 'btn primary', onclick: () => app.practice.startTask(t.id) }, t.itemId ? '악보 열기' : '연습 시작')));
 }
 
 export function describe(t) {

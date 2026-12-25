@@ -1,9 +1,11 @@
 // 휴대폰의 뒤로 가기(안드로이드 버튼, 화면 밀기)가 앱 안에서 한 단계 위로 가게 한다.
-// 오늘(0) → 다른 탭(1) → 레슨 안쪽 화면(2, 3). 탭을 아무리 옮겨도 뒤로 한두 번이면 오늘로 돌아온다.
-const depth = ({ tab, page }) => (tab === 'today' ? 0 : tab !== 'lessons' || !page ? 1 : page.name === 'review' ? 3 : 2);
+// 처음 화면(보통 오늘, 0) → 다른 탭(1) → 레슨과 배우기의 안쪽 화면(2, 3). 탭을 아무리 옮겨도 뒤로 한두 번이면 처음 화면으로 돌아온다.
+const INNER = { lessons: ['add', 'review', 'lesson'], learn: ['item', 'article', 'sight', 'ear'] };
+const depthFrom = root => ({ tab, page }) => (INNER[tab]?.includes(page?.name) ? (page.name === 'review' ? 3 : 2) : tab === root ? 0 : 1);
 
-export function createNav(show) {
-  const stack = [{ tab: 'today', page: null }];
+export function createNav(show, root) {
+  const depth = depthFrom(root);
+  const stack = [{ tab: root, page: null }];
   let pos = 0, ops = Promise.resolve(), landed = null;
   history.scrollRestoration = 'manual';
   history.replaceState({ pos: 0 }, '');

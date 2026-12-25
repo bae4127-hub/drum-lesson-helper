@@ -80,8 +80,8 @@ function kit(app) {
   const { stage: art, strike } = drumStage(owned, skin, id => unlock().then(() => drum(id)).catch(noSound));
   const playable = owned.length ? app.state.beats : [];
   return h('section', { class: 'stack' },
-    h('div', { class: 'stagebox' }, art, h('p', { class: 'stage' }, stage.name)),
-    playable.length > 0 && h('div', { class: 'row wrap' }, playable.map(b => {
+    h('div', { class: 'stagebox', 'data-part': 'stage' }, art, h('p', { class: 'stage' }, stage.name)),
+    playable.length > 0 && h('div', { class: 'row wrap', 'data-part': 'beats' }, playable.map(b => {
       const on = app.playing === b.id;
       const el = h('button', { class: 'chip', 'aria-pressed': String(on), onclick: async () => {
         if (app.playing === b.id) { app.stopPlayer(); return app.render(); }
@@ -92,12 +92,14 @@ function kit(app) {
       } }, icon('play', 16), b.name);
       return el;
     })),
-    h('p', {}, owned.length === 0 ? '아직 빈 무대야. 연습해서 점수를 모으고 첫 악기로 스네어를 사 봐.'
+    h('p', { 'data-part': 'message' }, owned.length === 0 ? '아직 빈 무대야. 연습해서 점수를 모으고 첫 악기로 스네어를 사 봐.'
       : owned.length < PARTS.length ? `${PARTS.length}개 중 ${owned.length}개를 모았어. 드럼을 누르면 소리가 나.` : '풀세트 완성! 드럼을 누르면 소리가 나.'),
-    h('div', { class: 'field' }, h('span', {}, '드럼 색'), h('div', { class: 'row wrap' }, SKINS.map(k => {
+    h('div', { class: 'field', 'data-part': 'colors' }, h('span', {}, '드럼 색'), h('div', { class: 'row wrap' }, SKINS.map(k => {
       const has = app.state.skins.includes(k.id);
       return h('button', { class: 'chip', 'aria-pressed': String(skin === k.id), onclick: () => {
         if (!S.buySkin(app.state, k.id)) return toast(`${k.price - S.balance(app.state)}점 더 모으면 살 수 있어.`);
+        // 드럼 색을 고르면 앱 색도 따라가야 하므로, 따로 바꿔 둔 버튼과 띠 색은 지운다.
+        for (const c of Object.values(app.state.look.colors ?? {})) { delete c.accent; delete c.hero; }
         app.save(); app.render();
       } }, h('i', { class: 'swatch', style: { background: k.color } }), h('span', {}, k.name), !has && h('b', {}, `${k.price}점`));
     }))));

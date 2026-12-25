@@ -9,15 +9,28 @@ export const defaultRhythm = () => ({
   bpm: 80,
   beats: 4,
   accents: [3, 2, 2, 2],
+  den: 4, // 박자표의 아래 숫자. BPM은 이 음표를 센다
   sub: 1,
+  cells: null, // 나눈 칸마다 소리(1)와 쉼(0)
+  poly: { on: false, beats: 3 },
   swing: 0.5,
   sound: 'stick',
   volume: 0.9,
   countIn: 0,
   gap: { on: false, play: 3, mute: 1 },
   random: { on: false, percent: 20 },
-  ramp: { on: false, every: 4, step: 2, target: 100 },
+  ramp: { on: false, every: 4, step: 2, target: 100, from: 80, end: true },
+  timer: { on: false, minutes: 5 },
+  flash: false,
+  vibrate: false,
 });
+
+/** 예전 기록이나 백업에 없는 칸을 채운다. */
+export function fullRhythm(raw) {
+  const base = defaultRhythm(), out = { ...base, ...raw };
+  for (const key of ['poly', 'gap', 'random', 'ramp', 'timer']) out[key] = { ...base[key], ...raw?.[key] };
+  return out;
+}
 
 export function resizeAccents(accents, beats) {
   return Array.from({ length: beats }, (_, i) => accents[i] ?? 2);
@@ -32,17 +45,34 @@ export function subOffset(n, k, swing = 0.5) {
   return k / n;
 }
 
+/** 한 박을 나눈 모양. 1은 소리, 0은 쉼. 비어 있으면 모두 소리 낸다. */
+export const cellsOf = rhythm => (Array.isArray(rhythm.cells) && rhythm.cells.length === rhythm.sub ? rhythm.cells : Array(rhythm.sub).fill(1));
+
+/** 빠르기말. 셀 때 흔히 쓰는 구간이고, 책마다 조금씩 다르다. */
+const TEMPO = [[40, 'Grave'], [60, 'Largo'], [76, 'Adagio'], [92, 'Andante'], [108, 'Moderato'], [120, 'Allegretto'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [Infinity, 'Prestissimo']];
+export const tempoName = bpm => TEMPO.find(([top]) => bpm < top)[1];
+
+/** 연습 모드의 계단: 처음 빠르기에서 목표까지 몇 BPM씩 거치는지 */
+export function stairs(from, { step, target }) {
+  const out = [from];
+  while (out.at(-1) !== target) out.push(from < target ? Math.min(target, out.at(-1) + step) : Math.max(target, out.at(-1) - step));
+  return out;
+}
+
 export class Sequencer {
-  constructor(rhythm, startTime = 0, rng = Math.random) {
+  /** onBar(bar)는 새 마디 직전에 불린다. {rhythm, tag}를 돌려주면 그 리듬으로 넘어가고, 'stop'이면 끝낸다. */
+  constructor(rhythm, startTime = 0, rng = Math.random, onBar = null) {
     this.cfg = rhythm;
     this.bpm = rhythm.bpm;
     this.rng = rng;
+    this.onBar = onBar;
+    this.tag = null;
     this.bar = -rhythm.countIn;
     this.beat = 0;
-    this.sub = 0;
     this.beatStart = startTime;
     this.nextTime = startTime;
-    this.now = null;
+    this.queue = [];
+    this.done = false;
   }
 
   /** 바뀐 설정은 다음 박부터 적용된다. */
@@ -51,50 +81,68 @@ export class Sequencer {
     this.cfg = rhythm;
   }
 
+  /** 다른 리듬으로 넘어간다. now면 다음 박부터, 아니면 다음 마디부터. */
+  switchTo(rhythm, tag, now = false) { this.pending = { rhythm, tag, now }; }
+
   /** 기기가 잠시 멈췄다 돌아왔을 때 밀린 소리를 한꺼번에 내지 않게 한다. */
   shiftTo(time) {
     const d = time - this.nextTime;
     this.beatStart += d;
     this.nextTime += d;
+    for (const e of this.queue) e.time += d;
+  }
+
+  #change({ rhythm, tag }) {
+    this.cfg = rhythm;
+    this.bpm = rhythm.bpm;
+    this.tag = tag;
+    this.bar = 0;
+    this.beat = 0;
+    this.pending = null;
   }
 
   #beginBeat() {
+    if (this.pending?.now) this.#change(this.pending);
+    if (this.beat >= this.cfg.beats) {
+      this.beat = 0;
+      this.bar += 1;
+      const next = this.pending ?? (this.bar > 0 ? this.onBar?.(this.bar) : null);
+      if (next === 'stop') { this.done = true; this.nextTime = Infinity; return; }
+      if (next) this.#change(next);
+    }
     const c = this.cfg;
-    if (this.beat >= c.beats) { this.beat = 0; this.bar += 1; }
     if (this.beat === 0 && c.ramp.on && this.bar > 0 && this.bar % c.ramp.every === 0) {
       const { step, target } = c.ramp;
+      if (this.bpm === target && c.ramp.end) { this.done = true; this.nextTime = Infinity; return; }
       this.bpm = this.bpm < target ? Math.min(target, this.bpm + step) : Math.max(target, this.bpm - step);
     }
     const counting = this.bar < 0;
     const inGap = !counting && c.gap.on && this.bar % (c.gap.play + c.gap.mute) >= c.gap.play;
     const dropped = !counting && c.random.on && this.rng() * 100 < c.random.percent;
-    this.now = {
-      dur: 60 / this.bpm,
-      sub: counting ? 1 : c.sub,
-      swing: c.swing,
-      level: counting ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2,
-      silent: inGap || dropped,
-      counting,
-    };
+    const silent = inGap || dropped, dur = 60 / this.bpm;
+    const level = counting ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2;
+    const cells = counting ? [1] : cellsOf(c);
+    const base = { bar: this.bar, beat: this.beat, bpm: this.bpm, counting, silent, tag: this.tag, of: cells.length };
+    this.queue = cells.map((on, sub) => {
+      const lv = sub ? Math.min(1, level) : level;
+      return { ...base, time: sub ? this.beatStart + subOffset(cells.length, sub, c.swing) * dur : this.beatStart, sub, level: lv, audible: !silent && lv > 0 && Boolean(on) };
+    });
+    if (!counting && c.poly?.on) { // 한 마디를 다른 수로 똑같이 나눈 두 번째 줄
+      for (let k = 0; k < c.poly.beats; k++) {
+        const at = k * c.beats / c.poly.beats;
+        if (at >= this.beat - 1e-9 && at < this.beat + 1 - 1e-9) this.queue.push({ ...base, time: this.beatStart + (at - this.beat) * dur, sub: 0, poly: k, level: k ? 2 : 3, audible: !silent });
+      }
+      this.queue.sort((a, b) => a.time - b.time);
+    }
+    this.beat += 1;
+    this.beatStart += dur;
   }
 
   next() {
-    if (this.sub === 0) this.#beginBeat();
-    const n = this.now;
-    const level = n.sub === 1 || this.sub === 0 ? n.level : Math.min(1, n.level);
-    const event = {
-      time: this.nextTime, bar: this.bar, beat: this.beat, sub: this.sub, bpm: this.bpm,
-      level, counting: n.counting, silent: n.silent, audible: !n.silent && level > 0,
-    };
-    this.sub += 1;
-    if (this.sub >= n.sub) {
-      this.sub = 0;
-      this.beat += 1;
-      this.beatStart += n.dur;
-      this.nextTime = this.beatStart;
-    } else {
-      this.nextTime = this.beatStart + subOffset(n.sub, this.sub, n.swing) * n.dur;
-    }
+    if (!this.queue.length) this.#beginBeat();
+    if (this.done) return null;
+    const event = this.queue.shift();
+    this.nextTime = this.queue[0]?.time ?? this.beatStart;
     return event;
   }
 }

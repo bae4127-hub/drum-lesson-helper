@@ -3,7 +3,7 @@ import { describe } from './today.js';
 import { isAndroid } from './install.js';
 import * as S from '../store.js';
 import { putAudio, deleteAudio } from '../persist.js';
-import { parseTranscript, findCandidates, claudePrompt, parseClaudeAnswer } from '../transcript.js';
+import { decodeText, parseTranscript, findCandidates, claudePrompt, parseClaudeAnswer } from '../transcript.js';
 import { clampBpm } from '../sequencer.js';
 import { dayKey, shortDate, clock } from '../time.js';
 
@@ -25,21 +25,28 @@ function listPage(app) {
   const own = tasks.filter(t => !t.lessonId);
   return h('div', { class: 'page' },
     h('header', { class: 'top hero' }, h('h1', {}, '레슨')),
-    h('button', { class: 'btn primary', onclick: () => app.go('lessons', { name: 'add' }) }, icon('plus', 18), '레슨 넣기'),
-    !lessons.length && h('p', { class: 'empty' }, '아직 넣은 레슨이 없어.'),
+    h('button', { class: 'btn primary', 'data-part': 'add', onclick: () => app.go('lessons', { name: 'add' }) }, icon('plus', 18), '레슨 넣기'),
+    h('div', { 'data-part': 'list' }, !lessons.length && h('p', { class: 'empty' }, '아직 넣은 레슨이 없어.'),
     h('ul', { class: 'list' }, [...lessons].sort((a, b) => (a.date < b.date ? 1 : -1)).map(l => {
       const mine = tasks.filter(t => t.lessonId === l.id);
       const done = mine.filter(t => t.status !== 'todo').length;
       return h('li', {}, h('button', { class: 'item', onclick: () => app.go('lessons', { name: 'lesson', id: l.id }) },
         h('b', {}, shortDate(l.date)), h('span', {}, `할 일 ${mine.length}개 중 ${done}개 통과`)));
-    })),
-    own.length > 0 && h('section', {}, h('h2', {}, '직접 추가한 할 일'), h('ul', { class: 'cards' }, own.map(t => taskRow(app, t)))));
+    }))),
+    own.length > 0 && h('section', { 'data-part': 'own' }, h('h2', {}, '직접 추가한 할 일'), h('ul', { class: 'cards' }, own.map(t => taskRow(app, t)))));
 }
 
 function addPage(app) {
   const date = h('input', { type: 'date', value: dayKey(), max: dayKey(), required: true });
   const audio = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav' });
   const text = h('textarea', { rows: 9, placeholder: '00:00:05 화자1\n패러디들은 60부터 천천히 해 보고…' });
+  const file = h('input', { type: 'file', accept: '.txt,text/plain', class: 'hidden', onchange: async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    text.value = decodeText(await f.arrayBuffer());
+    toast('녹취록을 불러왔어.');
+  } });
   return h('div', { class: 'page' },
     back(app, '레슨 넣기'),
     h('form', { onsubmit: e => {
@@ -51,6 +58,7 @@ function addPage(app) {
       field('레슨 날짜', date),
       field('녹음 파일 (없어도 돼)', audio, isAndroid ? '음성 녹음 앱으로 녹음한 파일을 골라 줘.' : '음성 메모에서 공유 → 파일에 저장을 누른 다음 골라 줘.'),
       field('녹취록', text, '시각이 함께 적힌 글이면 선생님이 말한 부분을 바로 들을 수 있어.'),
+      h('label', { class: 'btn' }, '녹취록 파일(txt) 고르기', file),
       h('button', { class: 'btn primary' }, '할 일 찾기')));
 }
 

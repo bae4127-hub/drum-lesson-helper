@@ -3,11 +3,19 @@ import { BPM_MIN, BPM_MAX } from './sequencer.js';
 
 const TIME = String.raw`(?:(\d{1,2}):)?(\d{1,2}):(\d{2})`;
 const TIME_FIRST = new RegExp(String.raw`^\[?${TIME}\]?\s*(.*)$`);
-const SPEAKER_FIRST = new RegExp(String.raw`^(\S{1,12}(?:\s\d{1,2})?)\s+\[?${TIME}\]?$`);
-const SPEAKER = /^(?:화자|참석자|발언자|speaker)\s*\d+$/i;
+const SPEAKER_FIRST = new RegExp(String.raw`^(\S{1,12}(?:\s\d{1,2})?)\s+[\[(]?${TIME}[\])]?$`);
+const SPEAKER = /^(?:화자|발화자|참석자|발언자|speaker)\s*\d+$/i;
 const toSec = (hh, mm, ss) => (Number(hh) || 0) * 3600 + Number(mm) * 60 + Number(ss);
 
-/** "00:00:05 화자2" 다음 줄에 말이 오는 형식, "[00:05] 말" 형식, 시각 없는 글을 읽는다. */
+/** 녹음 앱마다 다른 글자 저장 방식(UTF-16, UTF-8, 옛 한글)을 알아서 읽는다. */
+export function decodeText(buffer) {
+  const b = new Uint8Array(buffer);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('euc-kr').decode(b); }
+}
+
+/** "00:00:05 화자2" 와 "발화자 2 (00:05)" 다음 줄에 말이 오는 형식, "[00:05] 말" 형식, 시각 없는 글을 읽는다. */
 export function parseTranscript(text) {
   const lines = [];
   let cur = null;

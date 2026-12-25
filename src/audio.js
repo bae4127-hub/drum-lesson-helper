@@ -13,6 +13,12 @@ const TAKES = {
   tom1: ['tom1-0', 'tom1-1'],
   tom2: ['tom2-0', 'tom2-1'],
   cowbell: ['cowbell-0', 'cowbell-1'],
+  // 주법. 왼손은 북의 다른 자리를 친 녹음이라 두 손의 소리가 조금 다르다.
+  'ghost-R': ['ghost-r0', 'ghost-r1'], 'ghost-L': ['ghost-l0', 'ghost-l1'],
+  'tap-R': ['tap-r0', 'tap-r1'], 'tap-L': ['tap-l0', 'tap-l1'],
+  'loud-L': ['loud-l0', 'loud-l1'],
+  buzz: ['buzz-0', 'buzz-1'], cross: ['cross-0', 'cross-1'], rimshot: ['rimshot-0', 'rimshot-1'],
+  pedal: ['pedal-0', 'pedal-1'], half: ['half-0', 'half-1'], open: ['hihat-open'], bell: ['bell-0', 'bell-1'],
 };
 /** 메트로놈 소리: [강박, 나머지]. 숫자는 재생 속도(음높이). */
 const CLICKS = {
@@ -24,11 +30,19 @@ const CLICKS = {
   hihat: { name: '하이햇', hi: ['hihat-open', 1], lo: ['hihat-1', 1], len: 0.24, gain: 1.7 },
   shaker: { name: '셰이커', hi: ['shaker-hi', 1], lo: ['shaker-lo', 1] },
   drums: { name: '킥과 스네어', hi: ['kick-0', 1], lo: ['snare-0', 1] },
+  agogo: { name: '아고고', hi: ['agogo-hi', 1], lo: ['agogo-lo', 1] },
+  bongo: { name: '봉고', hi: ['bongo-hi', 1], lo: ['bongo-lo', 1] },
+  triangle: { name: '트라이앵글', hi: ['tri-hi', 1], lo: ['tri-lo', 1] },
+  tambourine: { name: '탬버린', hi: ['tamb-hi', 1], lo: ['tamb-lo', 1] },
+  voice: { name: '숫자 세기', voice: true },
   beep: { name: '전자음', tone: [1500, 1000, 'square', 0.35] },
   pulse: { name: '낮은 전자음', tone: [660, 440, 'triangle', 1] },
 };
+/** 드러머가 세는 말: 원-이-앤-어, 원-트립-렛 */
+const SAY = { 2: ['', 'and'], 3: ['', 'trip', 'let'], 4: ['', 'e', 'and', 'a'] };
+const VOICES = [...Array.from({ length: 12 }, (_, i) => `voice-${i + 1}`), 'voice-e', 'voice-and', 'voice-a', 'voice-trip', 'voice-let'];
 export const CLICK_LIST = Object.entries(CLICKS).map(([id, c]) => ({ id, name: c.name }));
-export const SOUND_FILES = [...new Set([...Object.values(TAKES).flat(), ...Object.values(CLICKS).flatMap(c => (c.hi ? [c.hi[0], c.lo[0]] : []))])];
+export const SOUND_FILES = [...new Set([...Object.values(TAKES).flat(), ...Object.values(CLICKS).flatMap(c => (c.hi ? [c.hi[0], c.lo[0]] : [])), ...VOICES])];
 
 export const now = () => ctx.currentTime;
 export const context = () => ctx;
@@ -85,9 +99,15 @@ function tone(out, t, f, type, gain) {
 }
 
 const LEVEL_GAIN = [0, 0.3, 0.62, 1];
-export function click(out, id, t, level, volume) {
+/** ev가 있으면 몇 번째 박인지 목소리로 셀 수 있다. */
+export function click(out, id, t, level, volume, ev = { beat: 0, sub: 0, of: 1 }) {
   const c = CLICKS[id] ?? CLICKS.stick, gain = LEVEL_GAIN[level] * volume, hi = level === 3;
   if (c.tone) return tone(out, t, c.tone[hi ? 0 : 1], c.tone[2], gain * c.tone[3]);
+  if (c.voice) {
+    const name = ev.sub ? SAY[ev.of]?.[ev.sub] && `voice-${SAY[ev.of][ev.sub]}` : `voice-${ev.beat + 1}`;
+    if (!name) return sample(out, 'stick-lo', t, gain); // 다섯잇단처럼 세는 말이 없으면 스틱 소리
+    return sample(out, name, Math.max(ctx.currentTime, t - 0.05), Math.min(1, gain * 1.3)); // 녹음은 0.05초에 말이 터진다
+  }
   const [name, rate] = hi ? c.hi : c.lo;
   sample(out, name, t, gain * (c.gain ?? 1), { rate, len: c.len });
 }
@@ -100,6 +120,22 @@ export function drum(part, t = ctx.currentTime, volume = 0.9, out = master) {
   if (!takes) return;
   turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
   sample(out, takes[turn[key]], t, (key === 'snare-soft' ? 1 : volume) * (0.95 + Math.random() * 0.08), { rate: 0.995 + Math.random() * 0.01 });
+}
+
+/** 악보의 한 음을 주법과 손에 맞는 녹음으로 친다. force는 세기(0~1.1). */
+export function stroke({ part, art, force = 0.7, hand, len }, t = ctx.currentTime, out = master) {
+  const side = hand === 'L' ? 'L' : 'R';
+  let key = part, gain = force;
+  if (part === 'snare') {
+    if (art === 'buzz' || art === 'cross' || art === 'rimshot') { key = art; gain = art === 'buzz' ? force * 1.8 : force; }
+    else if (force < 0.4) { key = `ghost-${side}`; gain = force * 3.4; }
+    else if (force < 0.8) { key = `tap-${side}`; gain = force * 1.45; }
+    else key = side === 'L' ? 'loud-L' : 'snare';
+  } else if (part === 'hihat' && (art === 'open' || art === 'half')) key = art;
+  else if (part === 'ride' && art === 'bell') key = 'bell';
+  const takes = TAKES[key];
+  turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
+  sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { rate: 0.995 + Math.random() * 0.01, len });
 }
 
 const LOOKAHEAD = 0.1, TICK_MS = 25;
@@ -125,6 +161,7 @@ export class Runner {
     if (seq.nextTime < ctx.currentTime - 0.05) seq.shiftTo(ctx.currentTime + 0.05);
     while (!seq.done && seq.nextTime < ctx.currentTime + LOOKAHEAD) {
       const ev = seq.next();
+      if (!ev) break; // 프로그램이 끝났다
       this.play(ev, this.out);
       this.queue.push(ev);
     }
@@ -153,5 +190,5 @@ export async function preview(id, volume) {
   await unlock();
   const t = ctx.currentTime + 0.03;
   click(master, id, t, 3, volume);
-  click(master, id, t + 0.3, 2, volume);
+  click(master, id, t + 0.45, 2, volume, { beat: 1, sub: 0, of: 1 });
 }
