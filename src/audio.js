@@ -13,6 +13,7 @@ const TAKES = {
   tom1: ['tom1-0', 'tom1-1'],
   tom2: ['tom2-0', 'tom2-1'],
   cowbell: ['cowbell-0', 'cowbell-1'],
+  splash: ['crash-0', 'crash-1'], china: ['crash-1', 'crash-0'], // 녹음이 없어서 크래시를 높이고 줄여 쓴다
   // 주법. 왼손은 북의 다른 자리를 친 녹음이라 두 손의 소리가 조금 다르다.
   'ghost-R': ['ghost-r0', 'ghost-r1'], 'ghost-L': ['ghost-l0', 'ghost-l1'],
   'tap-R': ['tap-r0', 'tap-r1'], 'tap-L': ['tap-l0', 'tap-l1'],
@@ -76,13 +77,22 @@ export async function unlock() {
   await loadSounds();
 }
 
-function sample(out, name, t, gain, { rate = 1, len = 0 } = {}) {
+/** bright·body는 높은 소리와 낮은 소리를 키우는 정도(dB), pan은 왼쪽 -1에서 오른쪽 1 */
+function sample(out, name, t, gain, { rate = 1, len = 0, bright = 0, body = 0, pan = 0 } = {}) {
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffers[name];
   src.playbackRate.value = rate;
   g.gain.setValueAtTime(gain, t);
   if (len) { g.gain.setValueAtTime(gain, t + len * 0.6); g.gain.linearRampToValueAtTime(0, t + len); }
-  src.connect(g).connect(out);
+  let end = src.connect(g);
+  for (const [type, frequency, amount] of [['highshelf', 3500, bright], ['lowshelf', 300, body]]) {
+    if (!amount) continue;
+    const eq = ctx.createBiquadFilter();
+    eq.type = type; eq.frequency.value = frequency; eq.gain.value = amount;
+    end = end.connect(eq);
+  }
+  if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
+  end.connect(out);
   src.start(t);
   if (len) src.stop(t + len);
 }
@@ -123,7 +133,7 @@ export function drum(part, t = ctx.currentTime, volume = 0.9, out = master) {
 }
 
 /** 악보의 한 음을 주법과 손에 맞는 녹음으로 친다. force는 세기(0~1.1). */
-export function stroke({ part, art, force = 0.7, hand, len }, t = ctx.currentTime, out = master) {
+export function stroke({ part, art, force = 0.7, hand, len, tone }, t = ctx.currentTime, out = master) {
   const side = hand === 'L' ? 'L' : 'R';
   let key = part, gain = force;
   if (part === 'snare') {
@@ -135,7 +145,7 @@ export function stroke({ part, art, force = 0.7, hand, len }, t = ctx.currentTim
   else if (part === 'ride' && art === 'bell') key = 'bell';
   const takes = TAKES[key];
   turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
-  sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { rate: 0.995 + Math.random() * 0.01, len });
+  sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { ...tone, rate: (tone?.rate ?? 1) * (0.995 + Math.random() * 0.01), len: len && tone?.len ? Math.min(len, tone.len) : len || tone?.len || 0 });
 }
 
 const LOOKAHEAD = 0.1, TICK_MS = 25;

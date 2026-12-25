@@ -8,8 +8,9 @@ export function load() {
   try { text = localStorage.getItem(KEY); } catch { /* 저장소를 못 쓰는 브라우저 */ }
   if (!text) return { state: createState(), broken: false };
   try {
-    const state = restore(JSON.parse(text));
-    if (state) return { state, broken: false };
+    const raw = JSON.parse(text), state = restore(raw);
+    // paid: 점수를 쓰던 때의 자료를 돈으로 바꿨다
+    if (state) return { state, broken: false, paid: raw.currency !== state.currency && state.ledger.length > 0 };
   } catch { /* 아래에서 처리 */ }
   // 읽지 못한 원본은 덮어쓰지 않고 따로 남긴다.
   try { localStorage.setItem(`${KEY}:broken:${Date.now()}`, text); } catch { /* 공간 부족 */ }

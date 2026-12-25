@@ -1,198 +1,113 @@
-import { h, icon, toast, sheet, field, ask } from './dom.js';
-import { describe } from './today.js';
-import { isAndroid } from './install.js';
+// 레슨 노트: 빈 종이에 직접 쓴다. 앱은 묻기만 하고, 적은 것을 간직하고, 걸린 시간을 센다.
+import { h, icon, toast, sheet, ask, line, writeLine, head } from './dom.js';
+import { describe, taskForm } from './today.js';
 import * as S from '../store.js';
 import { putAudio, deleteAudio } from '../persist.js';
-import { decodeText, parseTranscript, findCandidates, claudePrompt, parseClaudeAnswer } from '../transcript.js';
-import { clampBpm } from '../sequencer.js';
-import { dayKey, shortDate, clock } from '../time.js';
-
-const STATUS = { todo: '연습 중', passed: '통과', confirmed: '선생님 확인' };
+import { parseTranscript } from '../transcript.js';
+import { won } from '../game.js';
+import { dayKey, shortDate, clock, spell } from '../time.js';
 
 export function render(app) {
-  const page = app.page;
-  if (page?.name === 'add') return addPage(app);
-  if (page?.name === 'review') return reviewPage(app, page.draft);
-  const lesson = page?.name === 'lesson' && app.state.lessons.find(l => l.id === page.id);
-  return lesson ? lessonPage(app, lesson) : listPage(app);
+  const page = app.page, lesson = page?.name === 'lesson' && app.state.lessons.find(l => l.id === page.id);
+  return page?.name === 'new' ? writePage(app) : page?.name === 'done' ? donePage(app) : lesson ? lessonPage(app, lesson) : listPage(app);
 }
 
-const back = (app, title, to) => h('header', { class: 'top hero' },
-  h('button', { class: 'iconbtn', 'aria-label': '뒤로', onclick: () => app.go('lessons', to) }, icon('back')), h('h1', {}, title));
+const firstLine = l => (l.note ?? '').trim().split('\n')[0] || (l.transcript ? '녹취록' : '');
 
 function listPage(app) {
-  const { lessons, tasks } = app.state;
-  const own = tasks.filter(t => !t.lessonId);
-  return h('div', { class: 'page' },
-    h('header', { class: 'top hero' }, h('h1', {}, '레슨')),
-    h('button', { class: 'btn primary', 'data-part': 'add', onclick: () => app.go('lessons', { name: 'add' }) }, icon('plus', 18), '레슨 넣기'),
-    h('div', { 'data-part': 'list' }, !lessons.length && h('p', { class: 'empty' }, '아직 넣은 레슨이 없어.'),
-    h('ul', { class: 'list' }, [...lessons].sort((a, b) => (a.date < b.date ? 1 : -1)).map(l => {
-      const mine = tasks.filter(t => t.lessonId === l.id);
-      const done = mine.filter(t => t.status !== 'todo').length;
-      return h('li', {}, h('button', { class: 'item', onclick: () => app.go('lessons', { name: 'lesson', id: l.id }) },
-        h('b', {}, shortDate(l.date)), h('span', {}, `할 일 ${mine.length}개 중 ${done}개 통과`)));
-    }))),
-    own.length > 0 && h('section', { 'data-part': 'own' }, h('h2', {}, '직접 추가한 할 일'), h('ul', { class: 'cards' }, own.map(t => taskRow(app, t)))));
+  const { lessons, tasks, noteDraft } = app.state, done = tasks.filter(t => t.status !== 'todo').length;
+  return h('div', { class: 'page' }, head(app, '레슨 노트'),
+    h('div', { class: 'lines' },
+      line(noteDraft ? '이어 쓰기' : '새로 쓰기', '', () => app.go('lessons', { name: 'new' }), { cls: 'strong' }),
+      [...lessons].sort((a, b) => (a.date < b.date ? 1 : -1)).map(l => line([h('small', {}, shortDate(l.date)), h('span', { class: 'said' }, firstLine(l))], '', () => app.go('lessons', { name: 'lesson', id: l.id }), { cls: 'two' }))),
+    done > 0 && h('div', { class: 'lines' }, line('끝낸 일', `${done}개`, () => app.go('lessons', { name: 'done' }))));
 }
 
-function addPage(app) {
-  const date = h('input', { type: 'date', value: dayKey(), max: dayKey(), required: true });
-  const audio = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav' });
-  const text = h('textarea', { rows: 9, placeholder: '00:00:05 화자1\n패러디들은 60부터 천천히 해 보고…' });
-  const file = h('input', { type: 'file', accept: '.txt,text/plain', class: 'hidden', onchange: async e => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (!f) return;
-    text.value = decodeText(await f.arrayBuffer());
-    toast('녹취록을 불러왔어.');
-  } });
-  return h('div', { class: 'page' },
-    back(app, '레슨 넣기'),
-    h('form', { onsubmit: e => {
-      e.preventDefault();
-      const transcript = text.value.trim();
-      const items = findCandidates(parseTranscript(transcript)).map(i => ({ ...i, keep: true }));
-      app.go('lessons', { name: 'review', draft: { date: date.value, audio: audio.files[0] ?? null, transcript, items, unclear: [] } });
-    } },
-      field('레슨 날짜', date),
-      field('녹음 파일 (없어도 돼)', audio, isAndroid ? '음성 녹음 앱으로 녹음한 파일을 골라 줘.' : '음성 메모에서 공유 → 파일에 저장을 누른 다음 골라 줘.'),
-      field('녹취록', text, '시각이 함께 적힌 글이면 선생님이 말한 부분을 바로 들을 수 있어.'),
-      h('label', { class: 'btn' }, '녹취록 파일(txt) 고르기', file),
-      h('button', { class: 'btn primary' }, '할 일 찾기')));
-}
-
-function reviewPage(app, draft) {
-  const list = h('ul', { class: 'cards' });
-  const draw = () => list.replaceChildren(...draft.items.map(it => h('li', { class: it.keep ? 'card' : 'card off' },
-    it.needsCheck && h('p', { class: 'warn' }, '녹취록에서 이 말을 찾지 못했어. 맞는지 확인해 줘.'),
-    h('input', { class: 'title-input', value: it.title, 'aria-label': '할 일 제목', maxlength: 60, oninput: e => { it.title = e.target.value; } }),
-    describe(it), it.how && h('p', {}, it.how),
-    it.quote && h('blockquote', {}, it.atSec !== null && h('time', {}, clock(it.atSec)), it.quote),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn', onclick: () => taskForm(app, it, patch => { Object.assign(it, patch); draw(); }) }, '고치기'),
-      h('button', { class: 'btn', 'aria-pressed': String(!it.keep), onclick: () => { it.keep = !it.keep; draw(); } }, it.keep ? '빼기' : '다시 넣기')))));
-  draw();
-  const unclear = h('div');
-  const drawUnclear = () => unclear.replaceChildren(draft.unclear.length
-    ? h('section', { class: 'note' }, h('h2', {}, '다음 레슨에 물어볼 것'), h('ul', {}, draft.unclear.map(u => h('li', {}, u)))) : '');
-  drawUnclear();
-
-  return h('div', { class: 'page' },
-    back(app, '할 일 확인'),
-    h('p', {}, draft.items.length
-      ? '레슨을 떠올리면서 맞는 것만 남겨 줘. 시키는 말처럼 들린 문장을 고른 거라 틀릴 수 있어.'
-      : '시키는 말 같은 문장을 찾지 못했어. Claude로 정리하거나 직접 추가해 줘.'),
-    draft.transcript && h('button', { class: 'btn', onclick: () => claudeSheet(draft, () => { draw(); drawUnclear(); }) }, 'Claude로 더 정확하게 정리'),
-    list, unclear,
-    h('button', { class: 'btn quiet', onclick: () => taskForm(app, null, item => { draft.items.push({ ...item, keep: true }); draw(); }) }, icon('plus', 18), '할 일 추가'),
-    h('button', { class: 'btn primary', onclick: async e => {
-      e.currentTarget.disabled = true;
-      const lesson = { id: S.newId(), date: draft.date, transcript: draft.transcript, unclear: draft.unclear, audio: null };
-      if (draft.audio) {
-        try { await putAudio(lesson.id, draft.audio); lesson.audio = { name: draft.audio.name, type: draft.audio.type }; navigator.storage?.persist?.(); }
-        catch { toast('녹음 파일은 저장하지 못했어. 공간이 부족할 수 있어. 할 일은 저장했어.'); }
-      }
-      app.state.lessons.push(lesson);
-      for (const { keep, needsCheck, ...item } of draft.items) if (keep && item.title.trim()) app.state.tasks.push(S.makeTask({ ...item, title: item.title.trim() }, lesson.id));
+// ── 쓰기: 한 번에 한 가지만 묻는다 ────────────────────
+function writePage(app) {
+  const { state } = app, draft = state.noteDraft ??= { date: dayKey(), step: 1, note: '', todos: [] };
+  const keep = () => { draft.at = Date.now(); app.save(); };
+  app.leave = () => { if (!draft.note.trim() && !draft.todos.length && state.noteDraft === draft) { state.noteDraft = null; app.save(); } };
+  const to = step => { draft.step = step; keep(); app.render(); scrollTo(0, 0); };
+  if (draft.step === 1) {
+    const next = h('button', { class: 'btn primary', hidden: !draft.note.trim(), onclick: () => to(2) }, '다음');
+    const text = h('textarea', { class: 'paper-text', 'aria-label': '레슨에서 배운 것', value: draft.note, oninput: e => { draft.note = e.target.value; next.hidden = !draft.note.trim(); grow(e.target); keep(); } });
+    grow(text);
+    return h('div', { class: 'page note-page' }, head(app, '',
+      h('input', { type: 'date', class: 'when', 'aria-label': '레슨 날짜', value: draft.date, max: dayKey(), onchange: e => { if (e.target.value) { draft.date = e.target.value; keep(); } } })),
+      h('h2', { class: 'ask' }, '뭘 배웠어?'), text, next);
+  }
+  const left = state.tasks.filter(t => t.status === 'todo');
+  return h('div', { class: 'page note-page' },
+    h('header', { class: 'hero top' }, h('button', { class: 'iconbtn', 'aria-label': '뒤로', onclick: () => to(1) }, icon('back')), h('h1', {}, shortDate(draft.date))),
+    h('h2', { class: 'ask' }, '그래서 뭘 할 거야?'),
+    h('div', {},
+      h('ul', { class: 'lines' }, draft.todos.map((title, i) => h('li', { class: 'line' }, h('span', { class: 'what' }, title),
+        h('button', { class: 'iconbtn', 'aria-label': `${title} 빼기`, onclick: () => { draft.todos.splice(i, 1); keep(); app.render(); } }, icon('close', 18))))),
+      writeLine('적기', title => { draft.todos.push(title); keep(); app.render(); document.querySelector('.write input')?.focus(); }, { label: '할 것 적기' })),
+    left.length > 0 && h('section', {}, h('h3', {}, '아직 안 끝낸 것'), h('ul', { class: 'lines' }, left.map(t => h('li', { class: 'line' }, h('span', { class: 'what' }, t.title), h('span', { class: 'value' }, spell(S.taskSeconds(state, t.id))))))),
+    h('button', { class: 'btn primary', onclick: () => {
+      const typed = document.querySelector('.write input')?.value.trim(); // 적다가 바로 저장을 눌러도 잃지 않는다
+      const lesson = { id: S.newId(), date: draft.date, note: draft.note.trim(), transcript: '', audio: null };
+      state.lessons.push(lesson);
+      for (const title of [...draft.todos, typed].filter(Boolean)) state.tasks.push(S.makeTask({ title }, lesson.id));
+      state.noteDraft = null;
       app.save();
       app.go('today');
-    } }, '이대로 시작'));
+    } }, '저장'));
 }
+const grow = el => requestAnimationFrame(() => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; });
 
-function claudeSheet(draft, done) {
-  const prompt = h('textarea', { rows: 4, readonly: true, value: claudePrompt(draft.transcript), 'aria-label': '복사할 내용' });
-  const answer = h('textarea', { rows: 6, placeholder: '{"items": …}' });
-  sheet('Claude로 정리', close => [
-    h('ol', { class: 'steps' },
-      h('li', {}, '아래 내용을 복사해서 Claude 앱에 붙여 넣어. 이름이나 사적인 이야기는 먼저 지워 줘.', prompt,
-        h('button', { class: 'btn', onclick: async () => {
-          prompt.select();
-          try { await navigator.clipboard.writeText(prompt.value); } catch { document.execCommand('copy'); }
-          toast('복사했어.');
-        } }, '복사')),
-      h('li', {}, 'Claude의 답을 전부 복사해서 여기에 붙여 넣어.', answer)),
-    h('button', { class: 'btn primary', onclick: () => {
-      try {
-        const { items, unclear } = parseClaudeAnswer(answer.value, draft.transcript);
-        draft.items = items.map(i => ({ ...i, keep: true }));
-        draft.unclear = unclear;
-        close(); done();
-        toast(`할 일 ${items.length}개를 가져왔어.`);
-      } catch (err) { toast(err.message); }
-    } }, '가져오기'),
-  ]);
-}
-
+// ── 노트 하나 ─────────────────────────────────────────
 function lessonPage(app, lesson) {
-  const mine = app.state.tasks.filter(t => t.lessonId === lesson.id);
-  const lines = parseTranscript(lesson.transcript);
-  return h('div', { class: 'page' },
-    back(app, shortDate(lesson.date)),
-    lesson.audio && h('button', { class: 'btn', onclick: () => app.playLesson(lesson.id, 0) }, icon('play', 18), '녹음 처음부터 듣기'),
-    mine.some(t => t.status === 'passed') && h('p', { class: 'note' }, '레슨에서 선생님께 보여 드리고 좋다고 하시면 "선생님 확인"을 눌러 줘. 50점이야.'),
-    h('ul', { class: 'cards' }, mine.map(t => taskRow(app, t))),
-    lesson.unclear?.length > 0 && h('section', { class: 'note' }, h('h2', {}, '선생님께 물어볼 것'), h('ul', {}, lesson.unclear.map(u => h('li', {}, u)))),
-    lines.length > 0 && h('details', {}, h('summary', {}, '녹취록 보기'),
+  const { state } = app, mine = state.tasks.filter(t => t.lessonId === lesson.id), lines = parseTranscript(lesson.transcript ?? '');
+  const text = h('textarea', { class: 'paper-text', 'aria-label': '레슨에서 배운 것', placeholder: '뭘 배웠어?', value: lesson.note ?? '', oninput: e => { lesson.note = e.target.value; grow(e.target); app.save(); } });
+  grow(text);
+  const record = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav', class: 'hidden', onchange: async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { await putAudio(lesson.id, file); } catch { return toast('저장 공간이 부족해서 녹음을 넣지 못했어.'); }
+    lesson.audio = { name: file.name, type: file.type };
+    navigator.storage?.persist?.();
+    app.save(); app.render();
+  } });
+  return h('div', { class: 'page note-page' },
+    head(app, shortDate(lesson.date), h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: () => more(app, lesson) }, icon('more'))),
+    text,
+    mine.length > 0 && h('ul', { class: 'lines' }, mine.map(t => taskLine(app, t))),
+    h('div', { class: 'lines' }, lesson.audio ? line('녹음 듣기', '', () => app.playLesson(lesson.id, 0))
+      : h('label', { class: 'line' }, h('span', { class: 'what' }, '녹음 넣기'), icon('next', 18), record)),
+    lesson.unclear?.length > 0 && h('section', {}, h('h3', {}, '물어볼 것'), h('ul', { class: 'lines' }, lesson.unclear.map(u => h('li', { class: 'line' }, u)))),
+    lines.length > 0 && h('details', {}, h('summary', {}, '녹취록'),
       h('ul', { class: 'script' }, lines.map(l => h('li', {},
         l.atSec !== null && (lesson.audio
           ? h('button', { 'aria-label': `${clock(l.atSec)}부터 듣기`, onclick: () => app.playLesson(lesson.id, l.atSec) }, clock(l.atSec))
           : h('time', {}, clock(l.atSec))),
-        h('span', {}, l.speaker && h('b', {}, `${l.speaker} `), l.text))))),
-    h('button', { class: 'btn quiet danger', onclick: () => ask('이 레슨을 지울까?', '녹음, 녹취록, 이 레슨의 할 일이 함께 지워져. 받은 점수와 연습 기록은 남아.', '지우기', () => {
-      S.removeLesson(app.state, lesson.id);
-      if (lesson.audio) deleteAudio(lesson.id).catch(() => toast('녹음 파일을 지우지 못했어.'));
-      app.save(); app.go('lessons');
-    }) }, '레슨 지우기'));
+        h('span', {}, l.speaker && h('b', {}, `${l.speaker} `), l.text))))));
+}
+const more = (app, lesson) => sheet(shortDate(lesson.date), close => h('div', { class: 'lines' },
+  line('레슨 지우기', '', () => ask('이 레슨을 지울까?', '글, 녹음, 이 레슨에서 적은 할 일이 지워져. 연습 시간과 번 돈은 남아.', '지우기', () => {
+    S.removeLesson(app.state, lesson.id);
+    if (lesson.audio) deleteAudio(lesson.id).catch(() => toast('녹음 파일을 지우지 못했어.'));
+    close(); app.save(); app.back();
+  }), { cls: 'danger' })));
+
+const taskLine = (app, t) => h('li', {}, h('button', { class: 'line', onclick: () => taskSheet(app, t) },
+  h('span', { class: 'what' }, t.title), h('span', { class: 'value' }, spell(S.taskSeconds(app.state, t.id))), t.status !== 'todo' && icon('check', 18)));
+
+function taskSheet(app, t) {
+  if (t.status === 'todo') return taskForm(app, t);
+  const spec = describe(t);
+  sheet(t.title, close => [
+    h('p', { class: 'sub' }, [`${spell(S.taskSeconds(app.state, t.id))} 연습`, t.passedDay && `${shortDate(t.passedDay)}에 끝냄`].filter(Boolean).join(' · ')),
+    spec && h('p', { class: 'sub' }, spec), t.how && h('p', { class: 'said' }, t.how),
+    t.status === 'passed' && h('button', { class: 'btn', onclick: () => {
+      const pay = S.confirmTask(app.state, t.id);
+      close(); app.save(); app.render(); toast(`선생님 확인. +${won(pay)}`);
+    } }, '선생님이 확인했어')]);
 }
 
-function taskRow(app, t) {
-  const total = Math.floor(S.taskSeconds(app.state, t.id) / 60);
-  return h('li', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h2', {}, t.title), h('span', { class: `badge ${t.status}` }, STATUS[t.status])),
-    describe(t), t.how && h('p', {}, t.how),
-    h('p', { class: 'hint' }, `지금까지 ${total}분 연습`),
-    h('div', { class: 'row wrap' },
-      t.status === 'todo' && h('button', { class: 'btn primary', onclick: () => app.pass(t.id) }, '통과'),
-      t.status === 'passed' && h('button', { class: 'btn primary', onclick: () => {
-        const p = S.confirmTask(app.state, t.id);
-        app.save(); app.render(); toast(`선생님 확인! +${p}점`);
-      } }, '선생님 확인'),
-      h('button', { class: 'btn', onclick: () => taskForm(app, t) }, '고치기')));
-}
-
-/** 할 일을 새로 쓰거나 고친다. onsave가 없으면 바로 저장한다. */
-export function taskForm(app, task, onsave) {
-  const t = task ?? {};
-  const bpm = (label, v) => h('input', { type: 'number', inputmode: 'numeric', min: 20, max: 300, value: v ?? '', 'aria-label': label });
-  const f = {
-    title: h('input', { value: t.title ?? '', required: true, maxlength: 60 }),
-    how: h('textarea', { rows: 2, value: t.how ?? '', maxlength: 200 }),
-    measures: h('input', { value: t.measures ?? '', placeholder: '9~12', maxlength: 20 }),
-    startBpm: bpm('시작 빠르기', t.startBpm), goalBpm: bpm('목표 빠르기', t.goalBpm),
-    passRule: h('input', { value: t.passRule ?? S.DEFAULT_PASS_RULE, maxlength: 80 }),
-  };
-  const num = el => (el.value ? clampBpm(Number(el.value)) : null);
-  sheet(task ? '할 일 고치기' : '할 일 추가', close => h('form', { onsubmit: e => {
-    e.preventDefault();
-    const patch = {
-      title: f.title.value.trim(), how: f.how.value.trim(), measures: f.measures.value.trim() || null,
-      startBpm: num(f.startBpm), goalBpm: num(f.goalBpm), passRule: f.passRule.value.trim() || S.DEFAULT_PASS_RULE,
-    };
-    if (!patch.title) return;
-    close();
-    if (onsave) return onsave(task ? patch : { quote: null, atSec: null, ...patch });
-    if (task) Object.assign(task, patch, patch.startBpm !== task.startBpm && { curBpm: null });
-    else app.state.tasks.push(S.makeTask(patch));
-    app.save(); app.render();
-  } },
-    field('무엇을', f.title), field('어떻게', f.how), field('마디', f.measures),
-    h('div', { class: 'field' }, h('span', {}, '빠르기 (BPM)'), h('div', { class: 'row' }, f.startBpm, '→', f.goalBpm)),
-    field('통과 기준', f.passRule),
-    h('div', { class: 'row' },
-      task?.id && h('button', { type: 'button', class: 'btn danger', onclick: () => {
-        app.state.tasks = app.state.tasks.filter(x => x !== task);
-        close(); app.save(); app.render();
-      } }, '지우기'),
-      h('button', { class: 'btn primary' }, '저장'))));
+function donePage(app) {
+  const list = app.state.tasks.filter(t => t.status !== 'todo').sort((a, b) => ((a.passedDay ?? '') < (b.passedDay ?? '') ? 1 : -1));
+  return h('div', { class: 'page' }, head(app, '끝낸 일'), h('ul', { class: 'lines' }, list.map(t => taskLine(app, t))));
 }

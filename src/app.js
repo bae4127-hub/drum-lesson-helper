@@ -3,21 +3,20 @@ import * as S from './store.js';
 import { load, save, getAudio } from './persist.js';
 import { unlock, loadSounds, now, context, click, Runner } from './audio.js';
 import { Sequencer } from './sequencer.js';
-import { clock, dayKey } from './time.js';
+import { clock, spell } from './time.js';
 import { findItem } from './course.js';
-import { h, icon, toast, sheet } from './ui/dom.js';
+import { won } from './game.js';
+import { h, icon, toast, sheet, figure } from './ui/dom.js';
+import { unbox } from './ui/shop.js';
 import { createNav } from './ui/nav.js';
 import * as today from './ui/today.js';
 import * as lessons from './ui/lessons.js';
 import * as learn from './ui/learn.js';
 import * as metro from './ui/metro.js';
-import * as studio from './ui/studio.js';
-import * as editor from './ui/edit.js';
-import { normalizeLook } from './look.js';
-import { reportText } from './report.js';
-import { wear, arrange } from './ui/skin.js';
+import * as drums from './ui/drums.js';
 
-const TABS = { today: ['오늘', today], lessons: ['레슨', lessons], learn: ['배우기', learn], metro: ['메트로놈', metro], studio: ['스튜디오', studio], edit: ['수정', editor] };
+const TABS = [['today', '오늘'], ['metro', '메트로놈'], ['learn', '배우기'], ['drums', '내 드럼']];
+const VIEWS = { today, lessons, learn, metro, drums }; // 레슨 노트는 탭이 아니라 오늘 화면에서 들어간다
 const IDLE_MS = 10 * 60 * 1000, ANSWER_MS = 60 * 1000, LIVE_EVERY = 15, REST_SECONDS = 30 * 60;
 const $ = id => document.getElementById(id);
 
@@ -26,12 +25,12 @@ let saveTimer = null;
 let update = null; // 다 내려받고 기다리는 새 버전
 
 const app = {
-  state: loaded.state, trying: null, overlay: null, leave: null, tab: normalizeLook(loaded.state.look).start, page: null, live: null, player: null, playing: null, draft: null, part: 'hihat',
+  state: loaded.state, overlay: null, leave: null, tab: 'today', page: null, live: null, player: null,
 
   save() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    if (!save(app.state)) toast('저장 공간이 부족해서 저장하지 못했어. 설정에서 백업해 줘.');
+    if (!save(app.state)) toast('저장 공간이 부족해서 저장하지 못했어.');
   },
 
   setRhythm(patch) {
@@ -54,62 +53,38 @@ const app = {
     app.show({ tab, page });
   },
 
-  show({ tab, page }) {
+  back() { nav.back(); },
+
+  show({ tab, page }, y = 0) {
     app.stopPlayer();
     app.leave?.(); // 튜너의 마이크처럼 화면을 떠날 때 꺼야 하는 것
     app.leave = null;
     app.tab = tab;
     app.page = page;
     app.render();
-    scrollTo(0, 0);
+    scrollTo(0, y);
     $('view').focus({ preventScroll: true });
   },
 
   render() {
     app.live = null;
-    const look = normalizeLook(app.trying ?? app.state.look);
     document.documentElement.dataset.skin = app.state.skin;
-    wear(look, app.state.skin, { css: app.tab !== 'edit' }); // 수정 탭은 늘 원래 짜임새라 언제든 되돌릴 수 있다
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--hero').trim();
-    $('view').replaceChildren(TABS[app.tab][1].render(app));
-    arrange($('view'), app.tab, look);
-    $('tabs').replaceChildren(...look.tabs.filter(id => !look.hide.includes(`tab:${id}`)).map(id => [id, look.labels[id] ?? TABS[id][0]]).map(([id, name]) =>
-      h('button', { 'aria-current': app.tab === id ? 'page' : null, onclick: () => app.go(id) }, icon(id), h('span', {}, name))));
+    $('view').replaceChildren(VIEWS[app.tab].render(app));
+    const at = app.tab === 'lessons' ? 'today' : app.tab;
+    $('tabs').replaceChildren(...TABS.map(([id, name]) =>
+      h('button', { 'aria-current': at === id ? 'page' : null, onclick: () => app.go(id) }, icon(id), h('span', {}, name))));
     drawNowbar();
   },
 
-  /** 새 모습을 바꿔 두고 쓴다. 바로 전 모습은 열 개까지 기억한다. */
-  keepLook(look) {
-    app.state.oldLooks = [...app.state.oldLooks, app.state.look].slice(-10);
-    app.state.look = look;
-    app.save();
-    app.render();
-  },
-  /** 저장하지 않고 입어 본다. 앱을 껐다 켜면 원래대로다. */
-  tryLook(look, tab, say) {
-    app.trying = look;
-    $('preview')?.remove();
-    document.body.append(editor.previewBar(app, say));
-    app.go(tab);
-  },
-  endTry(keep) {
-    const look = app.trying;
-    app.trying = null;
-    $('preview')?.remove();
-    if (keep) { app.keepLook(look); return toast('바꿨어! 수정 탭에서 되돌릴 수 있어.'); }
-    app.go('edit');
-  },
-
-  sendReport() { editor.share(reportText(app.state, dayKey())); },
-
-  stopPlayer() { app.player?.stop(); app.player = null; app.playing = null; },
+  stopPlayer() { app.player?.stop(); app.player = null; },
 
   pass(taskId) {
-    const points = S.passTask(app.state, taskId);
+    const pay = S.passTask(app.state, taskId);
     app.save();
     app.render();
-    if (points) toast(`통과! +${points}점`, { label: '되돌리기', run: () => {
-      if (!S.undoPass(app.state, taskId)) return toast('점수를 이미 써서 되돌릴 수 없어.');
+    if (pay) toast(`끝! +${won(pay)}`, { label: '되돌리기', run: () => {
+      if (!S.undoPass(app.state, taskId)) return toast('받은 돈을 이미 써서 되돌릴 수 없어.');
       app.save(); app.render();
     } });
   },
@@ -126,15 +101,11 @@ const app = {
     player.addEventListener('loadedmetadata', () => { player.currentTime = from; player.play().catch(() => {}); }, { once: true });
     player.addEventListener('error', () => toast('이 녹음 파일은 재생할 수 없어.'));
     const jump = d => h('button', { class: 'btn', onclick: () => { player.currentTime = Math.max(0, player.currentTime + d); } }, `${Math.abs(d)}초 ${d < 0 ? '뒤로' : '앞으로'}`);
-    sheet('레슨 다시 듣기', close => [
-      h('p', { class: 'hint' }, `${clock(from)}부터`), player,
-      h('div', { class: 'row' }, jump(-10), jump(10)),
-      h('button', { class: 'btn primary', onclick: () => close() }, '닫기'),
-    ], { onclose: () => { player.pause(); URL.revokeObjectURL(url); } });
+    sheet('레슨 녹음', () => [player, h('div', { class: 'row' }, jump(-10), jump(10))], { onclose: () => { player.pause(); URL.revokeObjectURL(url); } });
   },
 };
 
-const track = createNav(app.show, app.tab);
+const nav = createNav(app.show, app.tab), track = nav.track;
 
 const practice = app.practice = {
   runner: null, taskId: null, item: null, songId: null, tag: null, info: null, lastTouch: 0, idle: null, wake: null, ticker: null, starting: false,
@@ -144,13 +115,6 @@ const practice = app.practice = {
   get bpm() { return this.item ? this.item.bpm() : app.state.rhythm.bpm; },
   get title() { return this.item?.title ?? this.task?.title ?? app.state.presets.find(p => p.id === this.songId)?.name ?? '자유 연습'; },
   get task() { return app.state.tasks.find(t => t.id === this.taskId) ?? null; },
-
-  choose(taskId) {
-    this.taskId = taskId;
-    const bpm = this.task?.curBpm ?? this.task?.startBpm;
-    if (bpm) app.setRhythm({ bpm });
-    app.render();
-  },
 
   startTask(taskId) {
     if (this.running) this.stop({ quiet: true });
@@ -211,7 +175,7 @@ const practice = app.practice = {
           click(out, ev.poly === undefined ? sound : sound === 'wood' ? 'clave' : 'wood', ev.time, ev.level, volume, ev);
         },
         onEvent: ev => this.onBeat(ev),
-        onEnd: () => this.stop({ why: rhythm.ramp.on ? '연습 프로그램을 끝까지 했어!' : '재생목록이 끝났어.' }),
+        onEnd: () => this.stop({ why: rhythm.ramp.on ? '연습 모드가 끝났어.' : '재생목록이 끝났어.' }),
       });
     // 전화가 오면 아이폰이 소리를 멈춘다. 그때까지의 연습을 기록한다.
     context().onstatechange = () => { if (this.running && context().state !== 'running') this.stop({ why: '전화나 다른 소리 때문에 멈췄어.' }); };
@@ -225,8 +189,7 @@ const practice = app.practice = {
       app.overlay?.tick?.();
       const { timer } = app.state.rhythm;
       if (!this.item && timer.on && this.elapsed >= timer.minutes * 60) return this.stop({ why: `타이머 ${timer.minutes}분이 끝났어.` });
-      if (Math.floor(this.elapsed) === REST_SECONDS) toast('30분 지났어. 귀와 손목을 잠깐 쉬게 해 주자.');
-      if (Math.floor(this.elapsed) === S.TASK_SECONDS && this.task) toast('5분 했어! 다음 카드로 넘어가도 좋아.');
+      if (Math.floor(this.elapsed) === REST_SECONDS) toast('30분 지났어.');
       if (!this.idle && Date.now() - this.lastTouch > IDLE_MS) this.askIdle();
     }, 1000);
     app.live?.tick?.();
@@ -255,8 +218,8 @@ const practice = app.practice = {
   askIdle() {
     const until = this.elapsed;
     const close = sheet('계속 연습 중이야?', done => [
-      h('p', {}, '1분 안에 누르지 않으면 여기까지 기록하고 멈출게.'),
-      h('button', { class: 'btn go', onclick: () => done() }, '계속할래'),
+      h('p', {}, '1분 뒤에 여기까지 기록하고 멈춰.'),
+      h('button', { class: 'btn primary', onclick: () => done() }, '계속하기'),
     ], { onclose: () => { clearTimeout(this.idle?.timer); this.idle = null; this.lastTouch = Date.now(); } });
     this.idle = { close, timer: setTimeout(() => { close(); this.stop({ seconds: until, why: '답이 없어서 멈췄어.' }); }, ANSWER_MS) };
   },
@@ -279,7 +242,7 @@ const practice = app.practice = {
     app.render();
     app.overlay?.redraw?.();
     if (!result) return toast('10초보다 짧아서 기록하지 않았어.');
-    if (quiet) return toast(`${clock(result.seconds)} 기록했어. +${result.points + result.sales + result.surprise}점`);
+    if (quiet) return toast(`${spell(result.seconds)} 기록했어.`);
     settle(run, result, task, why, item);
   },
 };
@@ -295,39 +258,31 @@ function flash(level) {
   el.animate([{ opacity: level === 3 ? 0.9 : 0.5 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' });
 }
 
+/** 연습 한 번의 결과. 잘했는지 못했는지는 말하지 않는다. */
 function settle(run, r, task, why, item) {
-  const lines = [
-    ['연습', r.points, r.capped ? '오늘 받을 수 있는 연습 점수를 다 받았어' : r.points ? null : '오늘 연습이 1분 모일 때마다 1점이야'],
-    r.copies > 0 && [`앨범 ${r.copies}장 판매`, r.sales],
-    r.surprise > 0 && ['깜짝 상자!', r.surprise],
-  ].filter(Boolean);
-  sheet('연습 끝', close => [
-    why && h('p', { class: 'warn' }, why),
-    h('p', { class: 'result' }, h('b', {}, clock(r.seconds)), h('span', {}, `${item?.title ?? task?.title ?? '자유 연습'} · ${run.startBpm === run.endBpm ? `${run.endBpm} BPM` : `${run.startBpm} → ${run.endBpm} BPM`}`)),
-    h('dl', { class: 'receipt' }, lines.map(([name, n, note]) => h('div', {}, h('dt', {}, name, note && h('small', {}, note)), h('dd', {}, `+${n}`)))),
-    item ? (item.result?.(run, close) ?? itemResult(run, item, close)) : task?.status === 'todo'
-      ? [h('p', { class: 'rule' }, `"${task.passRule}" 했어?`), h('div', { class: 'row' },
-          h('button', { class: 'btn', onclick: () => close() }, '더 연습할래'),
-          h('button', { class: 'btn primary', onclick: () => { close(); app.pass(task.id); } }, '통과! +20'))]
-      : h('button', { class: 'btn primary', onclick: () => close() }, '좋아'),
-    h('button', { class: 'btn quiet', onclick: () => app.sendReport() }, '부모님께 연습시간 보내기'),
+  const bpm = run.startBpm === run.endBpm ? `${run.endBpm} BPM` : `${run.startBpm} → ${run.endBpm} BPM`;
+  sheet(item?.title ?? task?.title ?? '자유 연습', close => [
+    why && h('p', { class: 'sub' }, why),
+    h('p', { class: 'figure huge' }, figure(spell(r.seconds))),
+    h('p', { class: 'sub' }, bpm),
+    r.wage + r.surprise > 0 && h('dl', { class: 'facts' },
+      r.wage > 0 && h('div', {}, h('dt', {}, '연습 일당'), h('dd', {}, `+${won(r.wage)}`)),
+      r.surprise > 0 && h('div', {}, h('dt', {}, '깜짝 상자'), h('dd', {}, `+${won(r.surprise)}`))),
+    item ? (item.result?.(run, close) ?? keep(run, item, close))
+      : task?.status === 'todo' && h('button', { class: 'btn quiet', onclick: () => { close(); app.pass(task.id); } }, '이 할 일 끝냈어'),
   ]);
 }
 
-/** 배우기 연습은 틀리지 않고 친 빠르기를 기록으로 남긴다. */
-function itemResult(run, item, close) {
-  return [h('p', { class: 'rule' }, `${run.endBpm} BPM에서 틀리지 않고 연속 3번 쳤어?`), h('div', { class: 'row' },
-    h('button', { class: 'btn', onclick: () => close() }, '더 연습할래'),
-    h('button', { class: 'btn primary', onclick: () => {
-      const res = S.recordBest(app.state, item.id, run.endBpm, item.goal);
-      const linked = app.state.tasks.find(t => t.id === item.taskId && t.status === 'todo');
-      close();
-      app.save();
-      app.render();
-      if (linked && run.endBpm >= item.goal) return app.pass(linked.id);
-      toast(res.points ? `목표 ${item.goal} BPM 달성! +${res.points}점` : res.short ? '목표 빠르기에 닿았어! 이 연습을 모두 합쳐 5분 채우면 완성이야.' : res.better ? `최고 기록 ${run.endBpm} BPM!` : '기록했어.');
-    } }, '쳤어! 기록하기'))];
-}
+/** 배우기 연습은 친 빠르기를 기록으로 남길 수 있다. 남길지는 치는 사람이 정한다. */
+const keep = (run, item, close) => h('button', { class: 'btn quiet', onclick: () => {
+  const res = S.recordBest(app.state, item.id, run.endBpm, item.goal);
+  const linked = app.state.tasks.find(t => t.id === item.taskId && t.status === 'todo');
+  close();
+  app.save();
+  app.render();
+  if (linked && run.endBpm >= item.goal) return app.pass(linked.id);
+  toast(res.pay ? `목표 ${item.goal} BPM. +${won(res.pay)}` : `${run.endBpm} BPM을 남겼어.`);
+} }, `${run.endBpm} BPM을 최고 기록으로 남기기`);
 
 /** 다른 탭을 보는 동안에도 메트로놈을 멈출 수 있게 한다. */
 function drawNowbar() {
@@ -358,27 +313,50 @@ document.addEventListener('visibilitychange', () => {
     app.stopPlayer();
     practice.stop({ why: '화면이 꺼지거나 다른 앱으로 넘어가서 멈췄어.' });
     if (saveTimer) app.save();
-  } else if (!practice.running && !document.querySelector('dialog[open]') && app.tab === 'today') app.render(); // 날짜가 바뀌었을 수 있다
+  } else {
+    if (!practice.running && !document.querySelector('dialog[open]') && (app.tab === 'today' || ['goods', 'item', 'orders', 'order'].includes(app.page?.name))) app.render(); // 날짜나 배송이 바뀌었을 수 있다
+    doorbell();
+  }
 });
+
+/** 새로 도착한 택배를 한 번만 알린다. 연습 중이면 끝난 뒤에. */
+function doorbell() {
+  if (practice.running || document.querySelector('dialog[open]')) return;
+  const news = S.arrivedOrders(app.state).filter(o => !o.told);
+  if (!news.length) return;
+  for (const o of news) o.told = true;
+  app.save();
+  if (app.tab === 'today') app.render();
+  toast('택배가 도착했어.', { label: '열기', run: () => unbox(app, news[0]) });
+}
+setInterval(() => { if (document.visibilityState === 'visible') doorbell(); }, 30 * 1000);
 
 loadSounds().catch(() => {}); // 실패하면 처음 소리를 낼 때 다시 시도하고 알려 준다
 const recovered = S.recoverLive(app.state);
-if (recovered) app.save();
+if (S.startTrial(app.state) || recovered) app.save();
 app.render();
-if (loaded.broken) toast('저장된 자료를 읽지 못해 새로 시작했어. 백업이 있으면 설정에서 불러와 줘.');
-else if (recovered) toast(`지난번에 갑자기 꺼진 연습 ${clock(recovered.seconds)}을 기록해 뒀어.`);
+if (loaded.broken) toast('저장된 자료를 읽지 못해 새로 시작했어. 원래 자료는 지우지 않았어.');
+else if (loaded.paid) {
+  app.save();
+  sheet('점수가 돈으로 바뀌었어', close => [
+    h('p', { class: 'figure huge' }, figure(won(S.balance(app.state)))),
+    h('button', { class: 'btn primary', onclick: () => { close(); app.go('drums', { name: 'bank' }); } }, '통장 보기'),
+  ]);
+}
+else if (recovered) toast(`갑자기 꺼진 연습 ${spell(recovered.seconds)}을 기록했어.`);
+else doorbell();
 
 /** 새 버전을 다 내려받았으면 알린다. 연습이나 입력을 끊지 않게 한가한 화면에서만 보인다. */
 function drawUpdate() {
   const bar = $('update');
-  bar.hidden = !update || practice.running || Boolean(app.trying || app.page || app.draft) || app.tab === 'edit';
+  bar.hidden = !update || practice.running || Boolean(app.page) || app.tab === 'lessons';
   if (bar.hidden || bar.firstChild) return;
-  bar.append(h('p', {}, '새 버전이 있어! 연습 기록은 그대로야.'), h('div', { class: 'row' },
-    h('button', { class: 'btn', onclick: () => { update = null; drawUpdate(); } }, '나중에'),
-    h('button', { class: 'btn primary', onclick: () => {
+  bar.append(h('p', {}, '새 버전이 있어'),
+    h('button', { class: 'btn quiet', onclick: () => {
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
       update.waiting?.postMessage('update');
-    } }, '지금 바꾸기')));
+    } }, '바꾸기'),
+    h('button', { class: 'iconbtn', 'aria-label': '나중에', onclick: () => { update = null; drawUpdate(); } }, icon('close', 20)));
 }
 
 const CHECK_EVERY = 60 * 60 * 1000;

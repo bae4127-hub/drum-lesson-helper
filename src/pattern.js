@@ -59,7 +59,7 @@ export const STAFF = {
 /** 칸에 쓰는 글자 → 주법 */
 const ARTS = { x: 'tap', X: 'accent', g: 'ghost', o: 'open', w: 'half', b: 'bell', c: 'cross', r: 'rimshot', f: 'flam', z: 'buzz' };
 
-const SLOT = { 8: Q / 2, 16: Q / 4, 32: Q / 8, t: Q / 3, s: Q / 6 };
+const SLOT = { 8: Q / 2, 16: Q / 4, 32: Q / 8, t: Q / 3, s: Q / 6, q: Q / 5 };
 const fit = (n, table) => { const k = Object.keys(table).map(Number).filter(v => v <= n).sort((a, b) => b - a)[0]; return [k, table[k]]; };
 const D = (base, dot = false, tup = null) => ({ base, dot, tup });
 /** 칸 수 → 음표. 셋잇단은 묶음 안에 소리가 어떻게 놓였는지 보고 고른다. */
@@ -67,6 +67,7 @@ function tableFor(slot, spots) {
   if (slot === 's' && spots.every(v => v % 3 === 0)) return { 3: D(8), 6: D(4) };
   if (slot === 's' && spots.every(v => v % 2 === 0)) return { 2: D(8, false, 't'), 4: D(4, false, 't'), 6: D(4) };
   if (slot === 's') return { 1: D(16, false, 't'), 2: D(8, false, 't'), 3: D(8, true, 't'), 4: D(4, false, 't'), 6: D(4) };
+  if (slot === 'q') return spots.every(v => v === 0) ? { 5: D(4) } : { 1: D(16, false, 'q'), 2: D(8, false, 'q'), 3: D(8, true, 'q'), 4: D(4, false, 'q') };
   if (slot === 't' && spots.every(v => v === 0)) return { 3: D(4) };
   if (slot === 't') return { 1: D(8, false, 't'), 2: D(4, false, 't'), 3: D(4) };
   if (String(slot) === '8') return { 1: D(8), 2: D(4), 3: D(4, true), 4: D(2) };
@@ -137,7 +138,7 @@ function finish(score) {
       const at = start + n.at, g = n.grace ?? [];
       g.forEach((hand, i) => hits.push({ at, early: EARLY[g.length][i], part: n.heads[0].part, art: 'ghost', force: 0.26 * loud, hand, note: n.id }));
       if (n.roll || n.buzz && n.ticks > Q / 2) { // 굴리기: 32분음으로 두 번씩. 긴 버즈: 16분음으로 번갈아
-        const step = n.roll ? Q / 8 : Q / 4, count = Math.round(n.ticks / step);
+        const count = n.roll ? 2 * Math.max(1, Math.round(n.ticks / (Q / 4))) : Math.round(n.ticks / (Q / 4)), step = n.ticks / count; // 잇단음 안에서도 두 번을 고르게
         for (let i = 0; i < count; i++) {
           const other = (n.roll ? Math.floor(i / 2) : i) % 2;
           hits.push({ at: at + i * step, early: 0, part: 'snare', art: n.buzz ? 'buzz' : i || !n.accent ? 'tap' : 'accent', force: (n.accent && !i ? 1 : 0.5) * loud, hand: other ? flip(n.hand) : n.hand, note: n.id });

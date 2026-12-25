@@ -8,10 +8,10 @@ export const starOrder = n => Array.from({ length: n }, (_, i) => (i % 2 ? (i - 
 
 export function tunerPage(app) {
   let audio = null, stream = null, frame = 0, loudAt = 0, armed = true, recent = [];
-  const big = h('b', { class: 'pitch' }, '–'), sub = h('span', { class: 'word' }, '마이크를 켜고 한 번 쳐 봐'), needle = h('i');
+  const big = h('b', { class: 'pitch' }, '–'), sub = h('span', { class: 'word' }, ''), needle = h('i');
   const gauge = h('div', { class: 'gauge', 'aria-hidden': 'true' }, needle), body = h('div', { class: 'stack' });
   const go = h('button', { class: 'btn go', onclick: () => (stream ? stop() : start()) });
-  const label = () => { go.dataset.on = String(Boolean(stream)); go.replaceChildren(icon(stream ? 'stop' : 'lessons', 26), stream ? '마이크 끄기' : '마이크 켜기'); };
+  const label = () => { go.dataset.on = String(Boolean(stream)); go.replaceChildren(icon(stream ? 'stop' : 'mic', 26), stream ? '마이크 끄기' : '마이크 켜기'); };
 
   function stop() {
     cancelAnimationFrame(frame);
@@ -22,11 +22,11 @@ export function tunerPage(app) {
     label();
   }
   async function start() {
-    if (app.practice.running) return toast('메트로놈을 먼저 멈춰 줘. 마이크가 그 소리를 듣게 돼.');
+    if (app.practice.running) return toast('메트로놈을 먼저 멈춰 줘.');
     if (!navigator.mediaDevices?.getUserMedia) return toast('이 브라우저에서는 마이크를 쓸 수 없어.');
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* 미지원 */ }
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-    catch { stop(); return toast('마이크를 쓰지 못했어. 브라우저 설정에서 마이크를 허락해 줘.'); }
+    catch { stop(); return toast('마이크를 쓸 수 없어. 휴대폰 설정에서 허락해 줘.'); }
     audio = new (window.AudioContext || window.webkitAudioContext)();
     const ear = audio.createAnalyser();
     ear.fftSize = 16384;
@@ -72,12 +72,12 @@ export function tunerPage(app) {
   }
   function draw(last) {
     if (memo.mode === 'tone') {
-      sub.textContent = '한 음을 길게 내 봐';
+      sub.textContent = '';
       return body.replaceChildren(stepper('기준음 라(A4)', memo.a4, { min: 415, max: 466, unit: 'Hz', onchange: v => { memo.a4 = v; } }));
     }
     const order = starOrder(memo.lugs), known = memo.hz.filter(Boolean), mid = [...known].sort((a, b) => a - b)[known.length >> 1];
     const off = hz => 1200 * Math.log2(hz / mid);
-    if (last) { point(off(last)); sub.textContent = known.length < 2 ? '이제 다음 번호 나사 앞을 쳐 봐' : `가운뎃값 ${mid.toFixed(0)}Hz보다 ${Math.abs(last - mid) < 1.5 ? '거의 같아' : `${Math.abs(last - mid).toFixed(0)}Hz ${last > mid ? '높아' : '낮아'}`}`; }
+    if (last) { point(off(last)); sub.textContent = known.length < 2 ? `${memo.at + 1}번 나사` : `가운뎃값 ${mid.toFixed(0)}Hz보다 ${Math.abs(last - mid) < 1.5 ? '거의 같아' : `${Math.abs(last - mid).toFixed(0)}Hz ${last > mid ? '높아' : '낮아'}`}`; }
     const lug = (spot, i) => {
       const a = 2 * Math.PI * spot / memo.lugs - Math.PI / 2, x = 150 + 116 * Math.cos(a), y = 150 + 116 * Math.sin(a), hz = memo.hz[spot];
       const state = !hz ? '' : Math.abs(off(hz)) <= 25 ? 'ok' : off(hz) > 0 ? 'high' : 'low';
@@ -86,9 +86,9 @@ export function tunerPage(app) {
     };
     body.replaceChildren(
       s('svg', { viewBox: '0 0 300 300', class: 'lugs' }, s('image', { href: 'img/dial.webp', width: 300, height: 300 }), order.map(lug)),
-      h('p', { class: 'hint' }, '나사 앞 5cm쯤을 번호 순서로 하나씩 쳐 봐. 별 모양으로 건너가며 모든 자리의 소리 높이를 같게 맞추는 거야. 스네어는 쇠줄(스내피)을 풀고 재면 더 정확해.'),
+      h('p', { class: 'sub' }, '나사 앞 5cm를 번호 순서로'),
       h('div', { class: 'field' }, h('span', {}, '나사 수'), choices('나사 수', [6, 8, 10].map(id => ({ id, name: `${id}개` })), memo.lugs, n => { Object.assign(memo, { lugs: n, hz: [], at: 0 }); draw(); })),
-      h('button', { class: 'btn', onclick: () => { memo.hz = []; memo.at = 0; big.textContent = '–'; draw(); } }, '다시 재기'));
+      known.length > 0 && h('button', { class: 'btn quiet', onclick: () => { memo.hz = []; memo.at = 0; big.textContent = '–'; draw(); } }, '다시 재기') || '');
   }
   label(); draw();
   app.leave = stop;

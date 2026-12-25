@@ -1,5 +1,5 @@
 // 휴대폰에 앱으로 설치하도록 안내한다. 아이폰, 안드로이드, 카카오톡 같은 앱 안의 브라우저가 서로 다르다.
-import { h, icon, sheet } from './dom.js';
+import { h, icon, sheet, line } from './dom.js';
 
 const UA = navigator.userAgent;
 export const isAndroid = /Android/.test(UA);
@@ -28,17 +28,16 @@ function guide() {
     '"설치"를 누르면 끝! 앞으로는 홈 화면이나 앱 목록의 레슨도우미로 열어.']];
 }
 
-export function installCard(app) {
+export function installLine(app) {
   redraw = () => { if (app.tab === 'today' && !document.querySelector('dialog[open]')) app.render(); };
   // https가 아닌 시험 주소에서 설치하면 나중에 기록이 이어지지 않으므로 권하지 않는다.
   if (installed() || !isSecureContext || !(promptEvent || isApple || isAndroid || isInApp)) return null;
-  return h('button', { class: 'install', onclick: async () => {
+  return line('휴대폰에 설치', '', async () => {
     if (promptEvent) { const e = promptEvent; promptEvent = null; await e.prompt(); return redraw(); }
     const [title, steps, hint] = guide();
-    sheet(title, close => [
+    sheet(title, () => [
       h('ol', { class: 'steps' }, steps.map(t => h('li', {}, t))),
-      hint && h('p', { class: 'hint' }, hint),
-      isKakao && h('a', { class: 'btn', href: `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}` }, '다른 브라우저로 열기'),
-      h('button', { class: 'btn primary', onclick: () => close() }, '알겠어')]);
-  } }, icon('phone'), h('span', {}, h('b', {}, '휴대폰 앱으로 설치'), '홈 화면에서 바로 열고, 인터넷이 없어도 쓸 수 있어'));
+      hint && h('p', { class: 'sub' }, hint),
+      isKakao && h('a', { class: 'btn', href: `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}` }, '다른 브라우저로 열기')]);
+  }, { lead: icon('phone', 22) });
 }

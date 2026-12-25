@@ -1,20 +1,30 @@
 // 인터넷이 없어도 열리게 한다. 파일을 바꾸면 VERSION을 올린다.
-// 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '지금 바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
-const VERSION = 'v5';
+// 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
+const VERSION = 'v6';
 const list = (dir, ext, names) => names.trim().split(/\s+/).map(n => `${dir}/${n}.${ext}`);
 const FILES = [
   './', 'styles.css', 'manifest.webmanifest',
   ...list('icons', 'png', 'icon-180 icon-192 icon-512 maskable-192 maskable-512'),
-  ...list('src', 'js', `app articles audio course game glyphs kit-layout look pattern persist pitch
-    report sequencer store time transcript ui/dom ui/edit ui/install ui/lcd ui/learn ui/lessons
-    ui/metro ui/nav ui/playlist ui/score ui/skin ui/studio ui/today ui/train ui/tuner`),
-  ...list('img', 'webp', `stage dial stick
-    crash crash-plate crash-shadow ride ride-plate ride-shadow hihat hihat-plate hihat-shadow cowbell
-    kick-shadow kick-march kick-maple kick-oyster kick-ruby kick-gold
-    snare-shadow snare-march snare-maple snare-oyster snare-ruby snare-gold
-    tom1-shadow tom1-march tom1-maple tom1-oyster tom1-ruby tom1-gold
-    tom2-shadow tom2-march tom2-maple tom2-oyster tom2-ruby tom2-gold
-    pad-march pad-maple pad-oyster pad-ruby pad-gold`),
+  ...list('src', 'js', `app articles audio course game gear glyphs models pattern persist pitch sequencer shapes shop store time
+    transcript ui/bank ui/dom ui/drums ui/install ui/lcd ui/learn ui/lessons ui/metro ui/nav ui/playlist ui/score
+    ui/shop ui/stage ui/today ui/train ui/tuner`),
+  'lib/three.js', ...list('fonts', 'woff2', 'numbers sentence'),
+  ...list('img', 'webp', `dial pad-gold pad-maple pad-march pad-oyster pad-ruby stick`),
+  ...list('img/shop', 'webp', `agop-trad-dark agop-xist-crash aquarian-superkick evans-emad evans-g1 evans-g2 evans-hddry
+    gretsch-brooklyn-blackmetallic lp-228 lp-blackbeauty ludwig-blackbeauty-blacknickel ludwig-maple-kick-oyster
+    ludwig-maple-kick-sparkle ludwig-supraphonic-chrome meinl-byz-dark meinl-copper meinl-extradry-hat
+    meinl-hcs-china meinl-hcs-hat meinl-hcs-ride paiste-2002-se paiste-pst7-crash paiste-pst7-splash
+    pearl-sensitone-aluminum pearl-utility-black pearl-utility-natural remo-ambassador remo-cs remo-emperor-clear
+    remo-emperor-coated remo-p3 sabian-aa-china sabian-hhx-evo sonor-aq2-floor-whitepearl sonor-aq2-kick-whitepearl
+    sonor-aq2-tom-whitepearl sonor-vintage-floor-blue sonor-vintage-floor-pearl sonor-vintage-floor-teak
+    sonor-vintage-kick-pearl sonor-vintage-kick-teak sonor-vintage-tom-blue sonor-vintage-tom-pearl
+    sonor-vintage-tom-teak tama-starphonic-mappa yamaha-live-floor-earth yamaha-live-floor-ice
+    yamaha-live-floor-natural yamaha-live-kick-earth yamaha-live-kick-ice yamaha-live-kick-natural
+    yamaha-live-tom-earth yamaha-live-tom-ice yamaha-live-tom-natural yamaha-recording-brass
+    yamaha-stage-floor-amber yamaha-stage-floor-black yamaha-stage-floor-natural yamaha-stage-kick-black
+    yamaha-stage-kick-cranberry yamaha-stage-kick-natural yamaha-stage-tom-natural zildjian-a-thin
+    zildjian-acustom-crash zildjian-acustom-ride zildjian-acustom-splash zildjian-k-const zildjian-k-dark
+    zildjian-newbeat`),
   ...list('sounds', 'wav', `agogo-hi agogo-lo bell-0 bell-1 bongo-hi bongo-lo buzz-0 buzz-1 clave-hi clave-lo
     cowbell-0 cowbell-1 crash-0 crash-1 cross-0 cross-1 ghost-l0 ghost-l1 ghost-r0 ghost-r1
     half-0 half-1 hihat-0 hihat-1 hihat-2 hihat-3 hihat-open kick-0 kick-1 kick-2

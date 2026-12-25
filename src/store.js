@@ -1,17 +1,12 @@
-// 저장되는 모든 자료와 점수 규칙. 화면과 오디오는 모른다.
-import { dayKey, addDays } from './time.js';
+// 저장되는 모든 자료와 돈 규칙. 화면과 오디오는 모른다.
+import { dayKey, addDays, daysBetween } from './time.js';
 import { defaultRhythm, fullRhythm } from './sequencer.js';
-import {
-  PARTS, SKINS, ALBUM_MIN_BEATS, ALBUMS_ON_SALE, COPY_PRICE, MINUTES_PER_COPY, canMakeBeats,
-} from './game.js';
+import { PAID_MINUTES, PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
+import { product, spotOf, isDrum, inches, LEGACY, headFits, headsFor, priceOf, toneOf } from './gear.js';
+import { shippingFee, trackOf, orderName, REQUESTS } from './shop.js';
 
-export const DAILY_POINT_CAP = 40;
-export const PASS_POINTS = 20;
-export const CONFIRM_POINTS = 50;
 export const MIN_SESSION_SECONDS = 10;
 export const TASK_SECONDS = 300;
-export const TODAY_LIMIT = 3;
-export const DEFAULT_PASS_RULE = '틀리지 않고 연속 3번';
 
 let seq = 0;
 /** 와이파이(http) 시험 접속에서도 되도록 crypto.randomUUID를 쓰지 않는다. */
@@ -21,49 +16,69 @@ export const newId = () =>
 export const createState = () => ({
   version: 1,
   settings: { name: '', lessonDay: null, goalMinutes: 30 },
-  lessons: [],
+  lessons: [], // 레슨 노트: { id, date, note(직접 쓴 글), transcript, audio }
+  noteDraft: null, // 쓰다 만 노트: { date, step, note, todos }
   tasks: [],
   sessions: [],
-  ledger: [],
+  currency: 'won', // 없으면 점수를 쓰던 때의 자료
+  ledger: [], // 통장: { id, amount(원), note, at }
+  wish: null, // 돈을 모아 사려는 상품. 고르기 전에는 비어 있다
+  cart: [], // { id, finish, size, head(함께 끼워 올 헤드) }
+  orders: [], // 주문: { id, at, items: [{ id, finish, size, head, price }], fee, total, request, canceledAt, openedAt, told }
   live: null,
   rhythm: defaultRhythm(),
   presets: [], // 재생목록의 곡: { id, name, rhythm, bars, list }
   lists: [{ id: 'main', name: '기본' }],
   listId: 'main',
   stage: { auto: false, now: false }, // 자동 넘김, 마디를 기다리지 않고 바로 바꾸기
-  owned: [],
-  skins: ['march'],
+  gear: [], // 소장한 악기: { uid, id, finish, size, at, paid, head(북에 끼운 헤드의 uid) }
+  setup: [], // 무대에 놓은 악기: { uid, x, z, h, lean, face }. 몇 개든, 어디든
+  trial: null, // 예시 악기를 체험하는 동안: { on, setup(원래 무대) }
+  skins: ['march'], // 앱 색
   skin: 'march',
-  beats: [],
-  albums: [],
-  look: {}, // 앱의 모습(look.js). 비어 있으면 처음 모습
-  oldLooks: [],
-  chat: [],
-  askDraft: '',
-  requests: [],
   learn: { step: 1, items: {}, ear: { right: 0, total: 0 }, read: [], exam: [] },
 });
 
-/** 불러온 자료에 빠진 칸을 채운다. 형식이 다르면 null. */
+/** 불러온 자료에 빠진 칸을 채운다. 형식이 다르면 null. 지금은 쓰지 않는 칸(비트, 앨범, 앱 모습 등)도 버리지 않고 그대로 둔다. */
 export function restore(raw) {
   if (!raw || typeof raw !== 'object' || raw.version !== 1) return null;
   const base = createState();
-  const out = { ...base };
+  const out = { ...raw, ...base };
   for (const key of Object.keys(base)) {
     if (raw[key] === undefined) continue;
     if (Array.isArray(base[key]) !== Array.isArray(raw[key])) return null;
     out[key] = raw[key];
   }
+  if (raw.currency !== 'won') { out.currency = 'won'; out.ledger = out.ledger.map(e => ({ ...e, amount: e.amount * WON_PER_POINT })); }
   out.settings = { ...base.settings, ...raw.settings };
   out.rhythm = fullRhythm(raw.rhythm);
   out.stage = { ...base.stage, ...raw.stage };
   out.learn = { ...base.learn, ...raw.learn };
   if (!out.lists.length) out.lists = base.lists;
   out.presets = out.presets.map(p => ({ bars: 8, list: 'main', ...p, rhythm: fullRhythm(p.rhythm) }));
+  if (!raw.gear && Array.isArray(raw.owned)) adopt(out, raw.owned);
+  out.setup = out.setup.filter(x => out.gear.some(g => g.uid === x.uid));
+  out.cart = out.cart.map(x => (typeof x === 'string' ? { id: LEGACY[x], finish: null, size: null, head: null } : x)).filter(x => product(x.id));
+  // 예전 주문의 이름을 지금 모델로. 드럼 색은 그대로 둔다
+  out.orders = out.orders.map(o => ({ ...o, items: o.items.map(i => (product(i.id) || !LEGACY[i.id] ? i : { ...i, id: LEGACY[i.id] })) }));
+  if (!product(out.wish)) out.wish = LEGACY[out.wish] ?? null;
   return out;
 }
 
-// ── 점수 ──────────────────────────────────────────────
+/** 이름 없이 '스네어'로만 가지고 있던 악기를 그때 값과 모양의 본보기였던 실제 모델로 옮긴다. */
+function adopt(state, owned) {
+  state.gear = []; state.setup = [];
+  for (const slot of owned) {
+    const id = LEGACY[slot];
+    if (!product(id)) continue;
+    const bought = state.ledger.find(e => e.id === `part:${slot}`);
+    const g = { uid: newId(), id, finish: product(id).finishes?.[0]?.id ?? null, size: null, at: bought?.at ?? null, paid: bought ? -bought.amount : null, head: null };
+    state.gear.push(g);
+    putOn(state, g.uid);
+  }
+}
+
+// ── 통장 ──────────────────────────────────────────────
 export const balance = state => state.ledger.reduce((sum, e) => sum + e.amount, 0);
 
 /** 같은 id로는 한 번만 적립된다. */
@@ -80,37 +95,42 @@ export const daySeconds = (state, day) =>
 export const taskSeconds = (state, taskId, day) =>
   state.sessions.reduce((sum, s) => (s.taskId === taskId && (!day || s.day === day) ? sum + s.seconds : sum), 0);
 
-const cappedMinutes = seconds => Math.min(DAILY_POINT_CAP, Math.floor(seconds / 60));
+/** 지금까지의 모든 연습. avg는 처음 연습한 날부터 오늘까지, 쉰 날도 넣은 하루 평균이다. */
+export function totals(state, today) {
+  const seconds = state.sessions.reduce((n, s) => n + s.seconds, 0);
+  const first = state.sessions.reduce((d, s) => (s.day < d ? s.day : d), today);
+  return { seconds, avg: seconds / daysBetween(first, today), days: new Set(state.sessions.map(s => s.day)).size };
+}
+
+/** 지금 하는 연습으로 번 돈. 끝내기 전에 화면에 보여 준다. */
+export function earning(state, startedAt, seconds) {
+  const day = dayKey(startedAt), done = daySeconds(state, day);
+  return payFor(day, done + Math.floor(seconds)) - payFor(day, done);
+}
 
 export function finishPractice(state, run, rng = Math.random) {
   const seconds = Math.floor(run.seconds);
   if (seconds < MIN_SESSION_SECONDS || state.sessions.some(s => s.id === run.id)) return null;
 
   const day = dayKey(run.startedAt);
-  const before = cappedMinutes(daySeconds(state, day));
+  const pay = earning(state, run.startedAt, seconds);
   state.sessions.push({
     id: run.id, day, startedAt: run.startedAt, seconds,
     taskId: run.taskId ?? null, itemId: run.itemId ?? null, startBpm: run.startBpm, endBpm: run.endBpm,
   });
-  const after = cappedMinutes(daySeconds(state, day));
 
   const task = state.tasks.find(t => t.id === run.taskId);
   if (task) task.curBpm = run.endBpm;
 
-  const points = post(state, `practice:${run.id}`, after - before, '메트로놈 연습');
-
-  const onSale = state.albums.slice(-ALBUMS_ON_SALE);
-  const each = Math.floor(after / MINUTES_PER_COPY) - Math.floor(before / MINUTES_PER_COPY);
-  for (const album of onSale) album.sold += each;
-  const copies = each * onSale.length;
-  const sales = post(state, `sales:${run.id}`, copies * COPY_PRICE, `앨범 ${copies}장 판매`);
+  const wage = post(state, `practice:${run.id}`, pay, `연습 일당${task ? `: ${task.title}` : ''}`);
 
   let surprise = 0;
   const boxId = `box:${day}`;
   if (seconds >= TASK_SECONDS && !state.ledger.some(e => e.id === boxId) && rng() < 1 / 7) {
-    surprise = post(state, boxId, 10 + Math.floor(rng() ** 2 * 10) * 10, '깜짝 상자');
+    surprise = post(state, boxId, (1 + Math.floor(rng() ** 2 * 10)) * 10000, '깜짝 상자');
   }
-  return { seconds, points, copies, sales, surprise, capped: after === DAILY_POINT_CAP };
+  const today = daySeconds(state, day);
+  return { seconds, day, wage, surprise, today: payFor(day, today), capped: today >= PAID_MINUTES * 60 };
 }
 
 /** 앱이 갑자기 꺼졌을 때 남아 있던 연습을 기록으로 옮긴다. */
@@ -120,7 +140,7 @@ export function recoverLive(state) {
   return live ? finishPractice(state, live, () => 1) : null;
 }
 
-/** 쉬어도 점수는 깎지 않는다. 오늘 아직 안 했으면 어제까지 이어진 날을 센다. */
+/** 쉬어도 돈은 깎지 않는다. 오늘 아직 안 했으면 어제까지 이어진 날을 센다. */
 export function streak(state, today) {
   const days = new Set(state.sessions.map(s => s.day));
   let day = days.has(today) ? today : addDays(today, -1);
@@ -163,39 +183,29 @@ export function removeList(state, id) {
 // ── 배우기 ────────────────────────────────────────────
 export const itemSeconds = (state, itemId) => state.sessions.reduce((sum, s) => (s.itemId === itemId ? sum + s.seconds : sum), 0);
 
-/** 틀리지 않고 친 빠르기를 남긴다. 5분 넘게 연습한 것이 목표에 닿으면 한 번만 점수를 준다. */
+/** 틀리지 않고 친 빠르기를 남긴다. 5분 넘게 연습한 것이 목표에 닿으면 한 번만 돈을 준다. */
 export function recordBest(state, itemId, bpm, goal, today = dayKey()) {
   const it = state.learn.items[itemId] ??= {};
   const better = bpm > (it.best ?? 0);
   if (better) it.best = bpm;
   const enough = itemSeconds(state, itemId) >= TASK_SECONDS;
-  let points = 0;
-  if ((it.best ?? 0) >= goal && enough && !it.done) { it.done = today; points = post(state, `item:${itemId}`, PASS_POINTS, '배우기 목표 달성'); }
-  return { better, points, short: (it.best ?? 0) >= goal && !enough };
+  let pay = 0;
+  if ((it.best ?? 0) >= goal && enough && !it.done) { it.done = today; pay = post(state, `item:${itemId}`, PASS_PAY, '배우기 목표 달성'); }
+  return { better, pay, short: (it.best ?? 0) >= goal && !enough };
 }
 
 // ── 할 일 ─────────────────────────────────────────────
 export function makeTask(fields, lessonId = null) {
   return {
     id: newId(), lessonId, title: '', how: '', measures: null,
-    startBpm: null, goalBpm: null, curBpm: null, passRule: DEFAULT_PASS_RULE, itemId: null,
+    startBpm: null, goalBpm: null, curBpm: null, passRule: '', itemId: null,
     quote: null, atSec: null, status: 'todo', passedDay: null, createdAt: Date.now(),
     ...fields,
   };
 }
 
-/** 오래 안 한 것부터 최대 3개. 오늘 연습하거나 통과해도 목록이 바뀌지 않는다. */
-export function todayTasks(state, today) {
-  const last = {};
-  for (const s of state.sessions)
-    if (s.taskId && s.day < today && (last[s.taskId] ?? '') < s.day) last[s.taskId] = s.day;
-  return state.tasks
-    .filter(t => t.status === 'todo' || t.passedDay === today)
-    .map((t, i) => ({ t, i, key: last[t.id] ?? '' }))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.i - b.i))
-    .slice(0, TODAY_LIMIT)
-    .map(x => x.t);
-}
+/** 아직 안 끝낸 일 전부와 오늘 끝낸 일. 고르거나 순서를 바꾸지 않는다. */
+export const openTasks = (state, today) => state.tasks.filter(t => t.status === 'todo' || t.passedDay === today);
 
 const find = (state, id) => state.tasks.find(t => t.id === id);
 
@@ -204,13 +214,13 @@ export function passTask(state, id, today = dayKey()) {
   if (!task || task.status !== 'todo') return 0;
   task.status = 'passed';
   task.passedDay = today;
-  return post(state, `pass:${id}`, PASS_POINTS, `통과: ${task.title}`);
+  return post(state, `pass:${id}`, PASS_PAY, `통과: ${task.title}`);
 }
 
-/** 잘못 눌렀을 때. 이미 점수를 써 버렸으면 되돌리지 않는다. */
+/** 잘못 눌렀을 때. 이미 돈을 써 버렸으면 되돌리지 않는다. */
 export function undoPass(state, id) {
-  const task = find(state, id);
-  if (!task || task.status !== 'passed' || balance(state) < PASS_POINTS) return false;
+  const task = find(state, id), paid = state.ledger.find(e => e.id === `pass:${id}`)?.amount ?? 0;
+  if (!task || task.status !== 'passed' || balance(state) < paid) return false;
   task.status = 'todo';
   task.passedDay = null;
   state.ledger = state.ledger.filter(e => e.id !== `pass:${id}`);
@@ -221,7 +231,7 @@ export function confirmTask(state, id) {
   const task = find(state, id);
   if (!task || task.status !== 'passed') return 0;
   task.status = 'confirmed';
-  return post(state, `confirm:${id}`, CONFIRM_POINTS, `선생님 확인: ${task.title}`);
+  return post(state, `confirm:${id}`, CONFIRM_PAY, `선생님 확인: ${task.title}`);
 }
 
 export function removeLesson(state, id) {
@@ -229,49 +239,133 @@ export function removeLesson(state, id) {
   state.tasks = state.tasks.filter(t => t.lessonId !== id);
 }
 
-// ── 악기점과 앨범 ─────────────────────────────────────
-function spend(state, id, price, note) {
-  if (balance(state) < price) return false;
-  if (price) post(state, id, -price, note);
-  return true;
+// ── 소장품과 무대 ─────────────────────────────────────
+export const gearOf = (state, uid) => state.gear.find(g => g.uid === uid) ?? null;
+export const poseOf = (state, uid) => state.setup.find(x => x.uid === uid) ?? null;
+/** 이 헤드가 끼워진 북 */
+export const drumWith = (state, headUid) => state.gear.find(g => g.head === headUid) ?? null;
+export const headOf = (state, g) => product(gearOf(state, g.head)?.id);
+export const kindOnStage = (state, kind) => state.setup.filter(x => product(gearOf(state, x.uid)?.id)?.kind === kind);
+
+/** 무대에 놓는다. 같은 종류가 이미 있으면 그 옆자리에서 시작한다. */
+export function putOn(state, uid) {
+  const p = product(gearOf(state, uid)?.id);
+  if (!p || p.kind === 'head' || poseOf(state, uid)) return null;
+  const pose = { uid, ...spotOf(p, kindOnStage(state, p.kind).length) };
+  state.setup.push(pose);
+  return pose;
+}
+export const takeOff = (state, uid) => { state.setup = state.setup.filter(x => x.uid !== uid); };
+/** 모두 처음 자리로. 올려 둔 악기는 그대로 둔다. */
+export function resetSetup(state) { const uids = state.setup.map(x => x.uid); state.setup = []; uids.forEach(uid => putOn(state, uid)); }
+/** 놓인 악기를 치면 나는 소리. 왼쪽에 놓으면 왼쪽에서 들린다. */
+export function toneAt(state, uid) {
+  const g = gearOf(state, uid), pose = poseOf(state, uid);
+  return { ...toneOf(product(g.id), headOf(state, g)), pan: Math.max(-.6, Math.min(.6, (pose?.x ?? 0) * .6)) };
 }
 
-export function buyPart(state, id) {
-  const part = PARTS.find(p => p.id === id);
-  if (!part || state.owned.includes(id) || !spend(state, `part:${id}`, part.price, `${part.name} 구입`)) return false;
-  state.owned.push(id);
-  return true;
-}
-
-export function buySkin(state, id) {
-  const skin = SKINS.find(s => s.id === id);
-  if (!skin) return false;
-  if (!state.skins.includes(id)) {
-    if (!spend(state, `skin:${id}`, skin.price, `${skin.name} 색 구입`)) return false;
-    state.skins.push(id);
+// ── 예시 악기 체험 ────────────────────────────────────
+const SAMPLES = [
+  ['ludwig-supraphonic', 'chrome'], ['tama-starphonic', 'mappa'], ['zildjian-newbeat'], ['zildjian-k-dark'], ['sabian-hhx-evo'], ['zildjian-acustom-splash'],
+  ['remo-cs', null, 14], ['evans-hddry', null, 14], ['evans-g2', null, 14],
+];
+export const sampleCount = state => state.gear.filter(g => g.demo).length;
+/** 소장했을 때가 어떤지 보려고 헤드 3개, 스네어 2개, 심벌 4개를 빌려 준다. 통장과 연습 기록은 건드리지 않는다. */
+export function startTrial(state) {
+  if (state.trial) return false;
+  state.trial = { on: true, setup: structuredClone(state.setup) };
+  for (const [id, finish = null, size = null] of SAMPLES) {
+    const g = { uid: newId(), id, finish, size, at: null, paid: null, head: null, demo: true }, { kind } = product(id);
+    state.gear.push(g);
+    if (kind !== 'head' && !kindOnStage(state, kind).length) putOn(state, g.uid);
   }
+  return true;
+}
+/** 예시만 거두고, 무대에서 치웠던 내 악기는 원래 자리로 돌려놓는다. */
+export function endTrial(state) {
+  if (!state.trial?.on) return false;
+  const demo = new Set(state.gear.filter(g => g.demo).map(g => g.uid));
+  state.gear = state.gear.filter(g => !g.demo);
+  for (const g of state.gear) if (demo.has(g.head)) g.head = null;
+  state.setup = state.setup.filter(x => !demo.has(x.uid));
+  for (const x of state.trial.setup) if (gearOf(state, x.uid) && !poseOf(state, x.uid)) state.setup.push(x);
+  state.trial = { on: false };
+  return true;
+}
+
+/** 헤드를 갈아 끼운다. 다른 북에 끼워 둔 것이면 거기서 빼 온다. headUid가 null이면 원래 헤드로. */
+export function fitHead(state, drumUid, headUid) {
+  const drum = gearOf(state, drumUid), head = gearOf(state, headUid);
+  if (!drum || (headUid && !(head && headFits(head, drum)))) return false;
+  const from = headUid && drumWith(state, headUid);
+  if (from) from.head = null;
+  drum.head = headUid;
+  return true;
+}
+
+// ── 쇼핑 ──────────────────────────────────────────────
+/** 결제했지만 아직 상자를 열지 않은 주문 */
+export const openOrders = state => state.orders.filter(o => !o.canceledAt && !o.openedAt);
+export const ownedCount = (state, id) => state.gear.filter(g => g.id === id && !g.demo).length;
+export const comingOrder = (state, id) => openOrders(state).find(o => o.items.some(i => i.id === id)) ?? null;
+
+const same = (a, b) => a.id === b.id && a.finish === b.finish && a.size === b.size && (a.head ?? null) === (b.head ?? null);
+export const inCart = (state, line) => state.cart.some(x => same(x, line));
+export function addToCart(state, line) {
+  const p = product(line.id);
+  if (!p || inCart(state, line)) return false;
+  state.cart.push({ id: line.id, finish: line.finish ?? null, size: line.size ?? null, head: headsFor(p).some(x => x.id === line.head) ? line.head : null });
+  return true;
+}
+export const dropFromCart = (state, line) => { state.cart = state.cart.filter(x => !same(x, line)); };
+/** 담은 것과 값 */
+export function bill(lines) {
+  const items = lines.filter(x => product(x.id)).map(x => ({ ...x, price: priceOf(x) }));
+  const sum = items.reduce((n, x) => n + x.price, 0), fee = shippingFee(sum);
+  return { items, sum, fee, total: sum + fee };
+}
+
+/** 결제하면 돈이 바로 나가고, 물건은 택배로 온다. */
+export function placeOrder(state, lines, request = REQUESTS[0], now = Date.now()) {
+  const { items, fee, total } = bill(lines);
+  if (!items.length || balance(state) < total) return null;
+  const order = { id: newId(), at: now, items, fee, total, request, canceledAt: null, openedAt: null, told: false };
+  state.orders.push(order);
+  state.cart = state.cart.filter(x => !items.some(i => same(i, x)));
+  if (items.some(i => i.id === state.wish)) state.wish = null;
+  post(state, `order:${order.id}`, -total, `악기점: ${orderName(order)}`, now);
+  return order;
+}
+
+/** 택배 기사가 가져가기 전까지는 취소하고 모두 돌려받는다. */
+export function cancelOrder(state, id, now = Date.now()) {
+  const order = openOrders(state).find(o => o.id === id);
+  if (!order || !trackOf(order, now).canCancel) return false;
+  order.canceledAt = now;
+  post(state, `refund:${id}`, order.total, `주문 취소: ${orderName(order)}`, now);
+  return true;
+}
+
+export const arrivedOrders = (state, now = Date.now()) => openOrders(state).filter(o => trackOf(o, now).arrived);
+
+/** 도착한 상자를 열어야 내 것이 된다. 함께 고른 헤드는 끼워져 온다. 무대에 같은 종류가 없으면 놓아 둔다. */
+export function openParcel(state, id, now = Date.now()) {
+  const order = arrivedOrders(state, now).find(o => o.id === id);
+  if (!order) return null;
+  order.openedAt = now;
+  for (const i of order.items) if (SKINS.some(k => k.id === i.id) && !state.skins.includes(i.id)) state.skins.push(i.id); // 예전에 주문한 앱 색
+  return order.items.filter(i => product(i.id)).map(i => {
+    const p = product(i.id), h = isDrum(p) && product(i.head), size = h && inches(p), headPaid = h ? h.sizes[size] : 0;
+    const g = { uid: newId(), id: i.id, finish: i.finish ?? null, size: i.size ?? null, at: now, paid: i.price - headPaid, head: null };
+    state.gear.push(g);
+    if (h) { const mine = { uid: newId(), id: h.id, finish: null, size, at: now, paid: headPaid, head: null }; state.gear.push(mine); g.head = mine.uid; }
+    if (p.kind !== 'head' && !kindOnStage(state, p.kind).length) putOn(state, g.uid);
+    return g;
+  });
+}
+
+export function wearSkin(state, id) {
+  if (!state.skins.includes(id)) return false;
   state.skin = id;
   return true;
 }
-
-export function saveBeat(state, beat) {
-  if (!canMakeBeats(state.owned)) return null;
-  const steps = {};
-  for (const id of state.owned) if (beat.steps[id]?.some(Boolean)) steps[id] = beat.steps[id].map(Boolean);
-  if (!Object.keys(steps).length) return null;
-  const saved = { id: beat.id ?? newId(), name: beat.name.trim() || `비트 ${state.beats.length + 1}`, bpm: beat.bpm, steps };
-  const i = state.beats.findIndex(b => b.id === saved.id);
-  if (i < 0) state.beats.push(saved); else state.beats[i] = saved;
-  return saved;
-}
-
-/** 앨범에는 그때의 비트를 복사해 담는다. 나중에 비트를 고쳐도 앨범은 그대로다. */
-export function releaseAlbum(state, { title, beatIds, hue }) {
-  const tracks = beatIds.map(id => state.beats.find(b => b.id === id)).filter(Boolean);
-  if (tracks.length < ALBUM_MIN_BEATS || !title.trim()) return null;
-  const album = { id: newId(), title: title.trim(), hue, tracks: structuredClone(tracks), sold: 0, day: dayKey() };
-  state.albums.push(album);
-  return album;
-}
-
-export const totalSold = state => state.albums.reduce((n, a) => n + a.sold, 0);

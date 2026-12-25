@@ -11,6 +11,9 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n, 12).getTime());
 }
 
+/** a부터 b까지의 날 수. 같은 날이면 1. */
+export const daysBetween = (a, b) => Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 86400000) + 1;
+
 export const weekday = key => new Date(`${key}T12:00:00`).getDay();
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -26,4 +29,15 @@ export function clock(sec) {
   const s = Math.max(0, Math.floor(sec));
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60);
   return hh ? `${hh}:${pad(mm)}:${pad(s % 60)}` : `${mm}:${pad(s % 60)}`;
+}
+
+/** 길이를 말로: 45분, 2시간 38분. 1분이 안 되면 초로. */
+export function spell(sec) {
+  const m = Math.floor(sec / 60), hh = Math.floor(m / 60);
+  return !m ? `${Math.floor(sec)}초` : !hh ? `${m}분` : m % 60 ? `${hh}시간 ${m % 60}분` : `${hh}시간`;
+}
+
+export function fullDate(key) {
+  const [, m, d] = key.split('-').map(Number);
+  return `${m}월 ${d}일 ${WEEKDAYS[weekday(key)]}요일`;
 }

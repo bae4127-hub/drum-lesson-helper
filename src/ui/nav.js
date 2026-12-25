@@ -1,7 +1,12 @@
 // 휴대폰의 뒤로 가기(안드로이드 버튼, 화면 밀기)가 앱 안에서 한 단계 위로 가게 한다.
-// 처음 화면(보통 오늘, 0) → 다른 탭(1) → 레슨과 배우기의 안쪽 화면(2, 3). 탭을 아무리 옮겨도 뒤로 한두 번이면 처음 화면으로 돌아온다.
-const INNER = { lessons: ['add', 'review', 'lesson'], learn: ['item', 'article', 'sight', 'ear'] };
-const depthFrom = root => ({ tab, page }) => (INNER[tab]?.includes(page?.name) ? (page.name === 'review' ? 3 : 2) : tab === root ? 0 : 1);
+// 처음 화면(오늘, 0) → 다른 탭(1) → 그 안쪽 화면(2 이상). 탭을 아무리 옮겨도 뒤로 한두 번이면 처음 화면으로 돌아온다.
+const INNER = {
+  lessons: { new: 2, lesson: 2, done: 2 },
+  metro: { list: 2, train: 2, tuner: 2 },
+  learn: { list: 2, steps: 2, sight: 2, ear: 2, articles: 2, step: 3, group: 3, item: 4, article: 4 },
+  drums: { setup: 2, gear: 2, bank: 2, shop: 2, goods: 3, orders: 3, item: 4, order: 4, cart: 5 },
+};
+const depthFrom = root => ({ tab, page }) => INNER[tab]?.[page?.name] ?? (tab === root ? 0 : 1);
 
 export function createNav(show, root) {
   const depth = depthFrom(root);
@@ -21,11 +26,12 @@ export function createNav(show, root) {
     }
     if (to >= stack.length) { ops = ops.then(() => jump(stack.length - 1 - to)); return; } // 이미 끝난 화면으로 '앞으로' 간 경우
     pos = to;
-    show(stack[to]);
+    show(stack[to], stack[to].y);
   });
 
-  return view => {
+  const track = view => {
     const from = pos, d = depth(view);
+    stack[from].y = scrollY; // 돌아왔을 때 보던 자리를 그대로 보여 준다
     const found = stack.slice(0, from + 1).findIndex(v => depth(v) >= d);
     pos = found < 0 ? from + 1 : found;
     stack.splice(pos, Infinity, view);
@@ -33,4 +39,5 @@ export function createNav(show, root) {
     if (to > from) ops = ops.then(() => history.pushState({ pos: to }, ''));
     else if (to < from) ops = ops.then(() => jump(to - from));
   };
+  return { track, back() { if (pos > 0) history.back(); else show(stack[0]); } };
 }

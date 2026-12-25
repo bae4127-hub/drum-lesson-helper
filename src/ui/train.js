@@ -5,8 +5,8 @@ import { BPM_MIN, BPM_MAX, stairs } from '../sequencer.js';
 
 export function trainPage(app) {
   const { practice } = app, r = () => app.state.rhythm, ramp = () => r().ramp;
-  const screen = lcd(app), chart = h('div', { class: 'stairs', 'aria-hidden': 'true' }), info = h('p', { class: 'hint', role: 'status' });
-  const left = h('b'), mins = h('b'), setup = h('section', { class: 'stack card' });
+  const screen = lcd(app), chart = h('div', { class: 'stairs', 'aria-hidden': 'true' }), info = h('p', { class: 'sub', role: 'status' });
+  const left = h('b'), mins = h('b'), counts = h('p', { class: 'counts' }, h('span', {}, left, '마디'), h('span', {}, mins)), setup = h('section', { class: 'lines' });
   const go = h('button', { class: 'btn go', onclick: () => {
     if (practice.running) return practice.stop();
     app.setRhythm({ bpm: ramp().from, ramp: { ...ramp(), on: true } });
@@ -24,9 +24,9 @@ export function trainPage(app) {
     const seconds = list.slice(Math.max(0, at)).reduce((sum, v) => sum + every * r().beats * 60 / v, 0) - (on ? into * r().beats * 60 / r().bpm : 0);
     left.textContent = bars;
     mins.textContent = seconds < 60 ? '1분 안' : `${Math.round(seconds / 60)}분`;
-    info.textContent = !on ? `${list.length}계단: ${list[0]} → ${list.at(-1)} BPM` : at + 1 < list.length ? `${every - into}마디 뒤에 ${list[at + 1]} BPM` : `마지막 계단이야. ${every - into}마디 남았어!`;
+    info.textContent = !on ? `${list.length}계단: ${list[0]} → ${list.at(-1)} BPM` : at + 1 < list.length ? `${every - into}마디 뒤에 ${list[at + 1]} BPM` : `마지막 계단, ${every - into}마디 남음`;
     setup.hidden = on;
-    if (go.dataset.on !== String(practice.running)) { go.dataset.on = String(practice.running); go.replaceChildren(icon(practice.running ? 'stop' : 'play', 26), practice.running ? '멈추기' : '프로그램 시작'); if (!practice.running) { screen.stop(); bar = 0; } }
+    if (go.dataset.on !== String(practice.running)) { go.dataset.on = String(practice.running); go.replaceChildren(icon(practice.running ? 'stop' : 'play', 26), practice.running ? '멈추기' : '시작'); if (!practice.running) { screen.stop(); bar = 0; } }
   }
   const patch = p => { app.setRhythm({ ramp: { ...ramp(), ...p } }); draw(); };
   setup.append(
@@ -34,12 +34,11 @@ export function trainPage(app) {
     stepper('목표', ramp().target, { min: BPM_MIN, max: BPM_MAX, step: 5, unit: ' BPM', onchange: target => patch({ target }) }),
     stepper('한 계단', ramp().step, { min: 1, max: 20, unit: ' BPM', onchange: step => patch({ step }) }),
     stepper('몇 마디마다', ramp().every, { min: 1, max: 32, unit: '마디', onchange: every => patch({ every }) }),
-    toggle('목표까지 치면 끝내기', ramp().end, end => patch({ end })),
-    h('p', { class: 'hint' }, '목표가 처음보다 느리면 점점 느려져.'));
+    toggle('목표까지 치면 끝내기', ramp().end, end => patch({ end })));
   screen.draw(); draw();
   app.live = { tick: draw, redraw: () => { screen.draw(); draw(); }, bpm() {
     screen.drawBpm(); draw();
     chart.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 450 }); // 빠르기가 바뀐 순간을 알린다
   }, beat(ev) { screen.beat(ev); if (!ev.sub && ev.poly === undefined && !ev.beat) { bar = ev.bar; draw(); } } };
-  return { screen: screen.el, rest: [h('section', { class: 'card' }, chart, info, h('div', { class: 'counts' }, h('span', {}, left, ' 마디 남음'), h('span', {}, mins, ' 남음'))), go, setup] };
+  return { screen: screen.el, rest: [h('section', { class: 'stack' }, chart, info, counts), go, setup] };
 }
