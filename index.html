@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>레슨도우미</title>
+  <meta name="description" content="드럼 레슨을 이번 주 연습으로 바꿔 주는 앱">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="레슨도우미">
+  <meta name="theme-color" content="#2338c8">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preload" as="image" href="img/dial.webp">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <main id="view" tabindex="-1"></main>
+  <div id="nowbar" hidden></div>
+  <nav id="tabs" aria-label="메뉴"></nav>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>이 앱은 자바스크립트가 켜져 있어야 합니다.</noscript>
+</body>
+</html>

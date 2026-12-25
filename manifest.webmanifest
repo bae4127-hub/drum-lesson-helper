@@ -1,0 +1,58 @@
+{
+  "name": "레슨도우미",
+  "short_name": "레슨도우미",
+  "description": "드럼 레슨을 이번 주 연습으로 바꾸고, 연습한 만큼 내 드럼 세트를 완성하는 앱",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2338c8",
+  "theme_color": "#2338c8",
+  "categories": [
+    "music",
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screens/studio.webp",
+      "sizes": "1080x2160",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "내 드럼 세트"
+    },
+    {
+      "src": "screens/metro.webp",
+      "sizes": "1080x2160",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "메트로놈"
+    }
+  ]
+}

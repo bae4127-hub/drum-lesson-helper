@@ -1,0 +1,34 @@
+// 휴대폰의 뒤로 가기(안드로이드 버튼, 화면 밀기)가 앱 안에서 한 단계 위로 가게 한다.
+// 오늘(0) → 다른 탭(1) → 레슨 안쪽 화면(2, 3). 탭을 아무리 옮겨도 뒤로 한두 번이면 오늘로 돌아온다.
+const depth = ({ tab, page }) => (tab === 'today' ? 0 : tab !== 'lessons' || !page ? 1 : page.name === 'review' ? 3 : 2);
+
+export function createNav(show) {
+  const stack = [{ tab: 'today', page: null }];
+  let pos = 0, ops = Promise.resolve(), landed = null;
+  history.scrollRestoration = 'manual';
+  history.replaceState({ pos: 0 }, '');
+
+  const jump = n => new Promise(ok => { landed = ok; history.go(n); setTimeout(() => { if (landed === ok) landed = null; ok(); }, 800); });
+  addEventListener('popstate', e => {
+    if (landed) { const ok = landed; landed = null; return ok(); }
+    const to = e.state?.pos ?? 0;
+    const open = [...document.querySelectorAll('dialog[open]')].at(-1);
+    if (open && to < pos) { // 창이 떠 있으면 화면은 그대로 두고 창만 닫는다
+      ops = ops.then(() => jump(pos - to));
+      return open.close();
+    }
+    if (to >= stack.length) { ops = ops.then(() => jump(stack.length - 1 - to)); return; } // 이미 끝난 화면으로 '앞으로' 간 경우
+    pos = to;
+    show(stack[to]);
+  });
+
+  return view => {
+    const from = pos, d = depth(view);
+    const found = stack.slice(0, from + 1).findIndex(v => depth(v) >= d);
+    pos = found < 0 ? from + 1 : found;
+    stack.splice(pos, Infinity, view);
+    const to = pos;
+    if (to > from) ops = ops.then(() => history.pushState({ pos: to }, ''));
+    else if (to < from) ops = ops.then(() => jump(to - from));
+  };
+}
