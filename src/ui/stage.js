@@ -46,7 +46,7 @@ export const holds = api => active === api;
 
 // ── 빛: 스튜디오의 네모난 조명이 금속에 비친다 ────────
 const envs = {};
-function light(scene, mood = 'hall') {
+export function light(scene, mood = 'hall') {
   if (!envs[mood]) {
     const room = new T.Scene(), panel = (x, y, z, w, d, v, c = [1, 1, 1]) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: new T.Color().setRGB(c[0] * v, c[1] * v, c[2] * v), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, .6, 0); room.add(m); };
     const shop = mood === 'shop'; // 상품은 흰 방에서, 무대는 어두운 홀에서 비춘다

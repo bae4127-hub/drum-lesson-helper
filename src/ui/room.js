@@ -3,11 +3,12 @@ import { h, calm } from './dom.js';
 import { renderer, takeOver, holds, topper } from './stage.js';
 import { T, model, halves } from '../models.js';
 import { product } from '../gear.js';
-import { arrange, PITCH, isCymbal, canStrike, strokeAt, apart } from '../room.js';
+import { arrange, PITCH, LEAN_IN, isCymbal, canStrike, strokeAt, apart } from '../room.js';
+import { foley } from '../foley.js';
 import * as S from '../store.js';
 
 const DEG = Math.PI / 180, { sin, cos, tan, min, max, abs, hypot, round, floor, exp, PI } = Math;
-const FOV = 30, HALF = tan(FOV * DEG / 2), OPEN = .50, CLEAR = .34; // OPEN 서랍이 나오는 길이, CLEAR 악기가 가구를 다 빠져나오는 때
+const FOV = 30, HALF = tan(FOV * DEG / 2), OPEN = .50, WIDE = 97, CLEAR = .34; // OPEN 서랍이 나오는 길이, WIDE 문이 열리는 각도, CLEAR 악기가 가구를 다 빠져나오는 때
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (v, a = 0, b = 1) => min(b, max(a, v)), ease = t => t * t * t * (t * (6 * t - 15) + 10), soft = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
 
 // ── 가구와 무늬: 한 번 불러 두고 계속 쓴다 ────────────
@@ -77,7 +78,9 @@ function shade() {
   g.putImageData(im, 0, 0);
   return (round_ = new T.CanvasTexture(c));
 }
-const pegs = {};
+const pegs = {}, panes = { snare: [.459, 1.12, .2535, .584], head: [.431, .925, .2385, .4855] }; // 유리: 너비, 높이, 경첩에서 가운데까지, 문 바닥에서 가운데까지
+/** 헤드장의 문과 서랍은 사람이 여닫은 그대로 남는다. 다른 화면에 다녀와도 그대로다. 0 닫힘 ~ 1 다 열림 */
+const LEAVES = { doorL: '위 장 왼쪽 문', doorR: '위 장 오른쪽 문', drawer0: '아래 서랍' }, ajar = { now: {}, want: {} }, leaf = (b, d) => `${b.n}${d}`;
 const glass = () => glass.m ??= new T.MeshStandardMaterial({ color: 0, roughness: .03, envMap: lit, envMapIntensity: .75, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
 
 // ── 악기 하나 ─────────────────────────────────────────
@@ -95,7 +98,8 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   let bays = [], ready = false, size = '', aspect = .7, wide = 390, tall = 584, asked = false, before = 0;
   let at = 0, goal = 0, speed = 0, drag = null, moved = false, stood = -1; // at: 지금 선 자리(가구 번호, 걷는 중에는 소수)
   let held = null; // 꺼낸 악기: { it, t 0(가구)~1(손), dir, az, el, zoom, … }
-  const drawers = { now: {}, want: {} };
+  const noise = foley();
+  const opened = (b, d) => ajar.now[leaf(b, d)] ?? 0;
 
   // ── 방 짓기 ──
   function plan() {
@@ -123,10 +127,13 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
       const g = q.g.clone(), u = g.attributes.uv1.clone(), edge = s < 0 ? .012 : .328; for (let i = 0; i < u.count; i++) u.setX(i, edge); g.setAttribute('uv1', u); b.own = [...(b.own ?? []), g];
       for (let k = 1; k < 3; k++) { const m = new T.Mesh(g, mats[q.mat]); m.position.x = s * PITCH * k; group.add(m); }
     }
-    for (const side of ['doorL', 'doorR']) if (b.nodes[side]) { const s = side === 'doorL' ? 1 : -1, m = new T.Mesh(glass.g ??= new T.PlaneGeometry(.459, 1.12), glass()); m.position.set(s * .2535, .584, .010); m.renderOrder = 3; b.nodes[side].add(m); }
-    if (b.type === 'cymbal') { // 놋쇠 걸이는 심벌을 꺼내도 벽에 남는다
-      const [rod, knob] = pegs.g ??= [new T.CylinderGeometry(.0045, .0045, 1, 10), new T.SphereGeometry(.0105, 18, 12)], m = pegs.m ??= mats.brass;
-      for (const [geo, tip] of [[rod, 0], [knob, 1]]) { const inst = new T.InstancedMesh(geo, m, b.slots.length); inst.frustumCulled = false; b.slots.forEach(({ at: [x, y, z], lean, r }, i) => { const n = V(0, cos(lean * DEG), sin(lean * DEG)), k = r * .13 + .012, end = V(x, y, z).addScaledVector(n, k), long = (z - .03) / n.z + k; Q.setFromAxisAngle(V(1), lean * DEG); inst.setMatrixAt(i, tip ? M.compose(end, Q, V(1, 1, 1)) : M.compose(end.addScaledVector(n, -long / 2), Q, V(1, long, 1))); }); group.add(inst); (b.pegs ??= []).push(inst); }
+    for (const side of ['doorL', 'doorR']) if (b.nodes[side]) { const s = side === 'doorL' ? 1 : -1, [w, tall_, x, y] = panes[b.type], m = new T.Mesh((glass.g ??= {})[b.type] ??= new T.PlaneGeometry(w, tall_), glass()); m.position.set(s * x, y, .010); m.renderOrder = 3; b.nodes[side].add(m); }
+    if (b.type === 'cymbal') { // 심벌 걸이: 줄마다 세운 놋쇠 봉, 봉에 물린 받침, 구멍을 지나는 막대, 빠지지 않게 위로 꺾인 끝. 심벌을 꺼내도 벽에 남는다
+      const [rod, knob, base] = pegs.g ??= [new T.CylinderGeometry(.0050, .0050, 1, 12), new T.SphereGeometry(.0088, 18, 12), new T.CylinderGeometry(.015, .015, .030, 24)], m = pegs.m ??= mats.brass, up = Q.identity().clone();
+      const hang = (geo, put) => { const inst = new T.InstancedMesh(geo, m, b.slots.length); inst.frustumCulled = false; b.slots.forEach(({ at: [x, y, z], lean, r }, i) => { const n = V(0, cos(lean * DEG), sin(lean * DEG)), k = r * .13 + .026, end = V(x, y, z).addScaledVector(n, k), long = (z - .046) / n.z + k; inst.setMatrixAt(i, put(end, n, long, Q.setFromAxisAngle(V(1), lean * DEG))); }); group.add(inst); (b.pegs ??= []).push(inst); };
+      hang(rod, (end, n, long, q) => M.compose(end.clone().addScaledVector(n, -long / 2), q, V(1, long, 1))); hang(rod, end => M.compose(end.clone().add(V(0, .015, 0)), up, V(1, .030, 1)));
+      hang(knob, end => M.compose(end, up, V(.57, .57, .57))); hang(knob, end => M.compose(end.clone().add(V(0, .034, 0)), up, V(1, 1, 1))); hang(base, (end, n, long) => M.compose(end.clone().addScaledVector(n, -long), up, V(1, 1, 1)));
+      for (const x of new Set(b.slots.map(s => s.at[0]))) { const pole = new T.Mesh(rod, m); pole.scale.set(1.9, 1.52, 1.9); pole.position.set(x, 1.10, .046); group.add(pole); for (const y of [.345, 1.855]) { const end = new T.Mesh(base, m); end.rotation.x = PI / 2; end.position.set(x, y, .046); group.add(end); } }
     }
     const list = b.slots.filter(x => x.blob);
     if (list.length) {
@@ -161,9 +168,9 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   function home(it, pos, turn) {
     const { slot } = it, b = bays[it.bay];
     if (!slot) return pos.set(camera.position.x, camera.position.y - 1.4, camera.position.z - 1), turn.identity();
-    pos.set(slot.at[0] + it.bay * PITCH, slot.at[1], slot.at[2] + (slot.drawer ? OPEN * (drawers.now[`${b.i}${slot.drawer}`] ?? 0) : 0));
+    pos.set(slot.at[0] + it.bay * PITCH, slot.at[1], slot.at[2] + (slot.drawer ? OPEN * opened(b, slot.drawer) : 0));
     if (slot.jar !== undefined) { const a = slot.jar * 2 * PI + .5; turn.setFromAxisAngle(V(sin(a), 0, -cos(a)), .13).multiply(new T.Quaternion().setFromAxisAngle(V(0, 1), PI / 2 - a)); pos.x += cos(a) * .006; pos.z += sin(a) * .006; return; }
-    const lie = new T.Quaternion().setFromAxisAngle(V(1), slot.lean * DEG), own = new T.Quaternion().setFromAxisAngle(V(0, 1), slot.turn * DEG);
+    const lie = new T.Quaternion().setFromAxisAngle(V(1), slot.lean * DEG - (it.sway ?? 0)), own = new T.Quaternion().setFromAxisAngle(V(0, 1), slot.turn * DEG);
     if (slot.lean === 90) turn.copy(own).multiply(lie); else turn.copy(lie).multiply(own);
   }
   function place(it) { home(it, it.g.position, it.g.quaternion); it.g.position.x -= it.bay * PITCH; } // 가구 묶음 안에서의 자리
@@ -196,12 +203,14 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   function wire(b) {
     const tap = run => () => { if (!moved) run(); };
     b.pads = h('div', { role: 'group', 'aria-label': b.name || '스네어장' });
-    for (const it of b.items) { it.pad = h('button', { class: `room-pad${isCymbal(it.slot.kind) ? ' disc' : ''}`, 'aria-label': nameOf(S.gearOf(state, it.uid)), onclick: tap(() => { if (abs(b.i - at) > .5) walk(b.i); if (it.slot.drawer) pull(b, it.slot.drawer); onpick(it.uid); }), onfocus: () => { if (!drag && !held && abs(goal - b.i) > .5) walk(b.i); } }); b.pads.append(it.pad); }
-    if (b.type === 'head') b.fronts = ['drawer1', 'drawer0'].filter(d => b.slots.some(x => x.drawer === d)).map((d, k, all) => { const el = h('button', { class: 'room-pad', 'aria-label': `${d === 'drawer1' ? '작은' : '큰'} 헤드 서랍`, onclick: tap(() => pull(b, d, all.length > 1 || undefined)) }); b.pads.prepend(el); return { d, el }; });
+    for (const it of b.items) { it.pad = h('button', { class: `room-pad${isCymbal(it.slot.kind) ? ' disc' : ''}`, 'aria-label': nameOf(S.gearOf(state, it.uid)), onclick: tap(() => { if (abs(b.i - at) > .5) walk(b.i); onpick(it.uid); }), onfocus: () => { if (!drag && !held && abs(goal - b.i) > .5) walk(b.i); } }); b.pads.append(it.pad); }
+    if (b.type === 'head') b.fronts = Object.entries(LEAVES).map(([d, name]) => { const el = h('button', { class: 'room-pad leaf', 'aria-label': name, 'aria-expanded': String(ajar.want[leaf(b, d)] > .5), onclick: tap(() => pull(b, d, ajar.want[leaf(b, d)] > .5 ? 0 : 1)) }); b.pads.prepend(el); return { b, d, el }; });
     pad.append(b.pads);
   }
-  /** 서랍 하나를 연다. 다른 서랍은 들어간다. */
-  function pull(b, d) { for (const x of ['drawer0', 'drawer1']) drawers.want[`${b.i}${x}`] = x === d ? 1 : 0; draw(); }
+  /** 문이나 서랍 하나를 여닫는다. 다른 것은 건드리지 않는다. */
+  function pull(b, d, to, now = false) { const k = leaf(b, d); ajar.want[k] = to; if (now || calm()) ajar.now[k] = to; b.fronts?.find(f => f.d === d)?.el.setAttribute('aria-expanded', String(to > .5)); draw(); }
+  /** 악기를 꺼내려면 열려 있어야 하는 것 */
+  const gates = it => (it.slot?.drawer ? [it.slot.drawer] : it.slot?.door === true ? ['doorL', 'doorR'] : []);
   const corner = V(), flat = (v, out) => { v.project(camera); out.x = (v.x + 1) / 2 * wide; out.y = (1 - v.y) / 2 * tall; return out; }, dot = {};
   function lay(el, points, matrix) {
     let x0 = 1e5, x1 = -1e5, y0 = 1e5, y1 = -1e5;
@@ -211,8 +220,8 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   function pads() {
     for (const b of bays) {
       const on = b.done && abs(b.i - at) < .75 && !held; b.pads.classList.toggle('far', !on); if (!on) continue;
-      for (const it of b.items) { const shut = it.slot.drawer && (drawers.now[`${b.i}${it.slot.drawer}`] ?? 0) < .6; it.pad.classList.toggle('far', Boolean(shut)); if (!shut) { it.g.updateMatrixWorld(true); lay(it.pad, it.box, it.g.matrixWorld); } }
-      for (const { d, el } of b.fronts ?? []) { const n = b.nodes[d]; n.updateMatrixWorld(true); const [y, k] = d === 'drawer0' ? [.12, .62] : [.75, .40]; lay(el, { min: V(-.47, y, .62), max: V(.47, y + k, .64) }, n.matrixWorld); }
+      for (const it of b.items) { const { slot } = it, shut = slot.drawer ? opened(b, slot.drawer) < .6 : slot.door === true && opened(b, slot.at[0] < 0 ? 'doorL' : 'doorR') < .5; it.pad.classList.toggle('far', shut); if (!shut) { it.g.updateMatrixWorld(true); lay(it.pad, it.box, it.g.matrixWorld); } }
+      for (const { d, el } of b.fronts ?? []) { const n = b.nodes[d], s = d === 'doorR' ? -.477 : 0; n.updateMatrixWorld(true); lay(el, d === 'drawer0' ? { min: V(-.47, .12, .62), max: V(.47, .74, .64) } : { min: V(s, 0, 0), max: V(s + .477, .971, .025) }, n.matrixWorld); }
     }
   }
 
@@ -229,8 +238,10 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
 
   // ── 걷기 ──
   const reach = e => max(e.w / (2 * HALF * aspect), e.h / (2 * HALF));
+  /** 아래 서랍을 여는 만큼 몸을 숙인다. */
+  const gaze = b => { const k = b.type === 'head' ? soft(opened(b, 'drawer0')) : 0; return k ? Object.fromEntries(Object.keys(LEAN_IN).map(q => [q, mix(b.eye[q], LEAN_IN[q], k)])) : b.eye; };
   function stand() {
-    const s = clamp(at, 0, bays.length - 1), i = floor(s), t = soft(s - i), a = bays[i].eye, b = bays[min(i + 1, bays.length - 1)].eye, k = n => mix(a[n], b[n], t), d = mix(reach(a), reach(b), t), el = k('el') * DEG;
+    const s = clamp(at, 0, bays.length - 1), i = floor(s), t = soft(s - i), [a, b] = [i, min(i + 1, bays.length - 1)].map(n => gaze(bays[n])), k = n => mix(a[n], b[n], t), d = mix(reach(a), reach(b), t), el = k('el') * DEG;
     camera.position.set(at * PITCH, k('y') + sin(el) * d, k('z') + cos(el) * d); camera.rotation.set(-el, 0, 0); camera.updateMatrixWorld(true);
     return d;
   }
@@ -254,7 +265,7 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
     if (held) put(held.it, true);
     let it = itemOf(uid);
     if (!it) { it = { uid, bay: goal }; } else if (abs(at - it.bay) > .02) { goal = it.bay; if (quick || abs(at - it.bay) > .6) at = goal; speed = 0; }
-    if (it.slot?.drawer) { pull(bays[it.bay], it.slot.drawer); if (quick) for (const x of ['drawer0', 'drawer1']) drawers.now[`${it.bay}${x}`] = drawers.want[`${it.bay}${x}`]; }
+    for (const d of gates(it)) pull(bays[it.bay], d, 1, quick);
     dress(it);
     const [az, el] = FIRST[it.kind] ?? (isCymbal(it.kind) ? [-18, 46] : [-22, 50]);
     held = { it, t: quick ? 1 : 0, dir: 1, az, el, zoom: 1, vaz: 0, vel: 0, gap: 0, part: 0, x: 0, z: 0, vx: 0, vz: 0, y: 0, vy: 0, rings: [], blur: false };
@@ -267,13 +278,14 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
     it.swing.position.set(0, 0, 0); it.swing.rotation.set(0, 0, 0); if (it.top) it.top.position.y = 0;
     front.remove(it.g); held = null; key.intensity = 0;
     const b = bays[it.bay]; if (it.slot && b?.group && itemOf(it.uid) === it) { dress(it); place(it); b.group.add(it.g); blot(b, it, 1); }
+    if (it.slot?.hook && !calm()) { it.sway = .055; it.vs = 0; } // 고리에 걸린 심벌이 한두 번 흔들린다
     if (!quick) box.dispatchEvent(new Event('home'));
   }
   function release(quick = false) { if (!held) return; hush(); held.dir = -1; if (quick) put(held.it); else if (calm()) dip(() => { if (held?.dir < 0) put(held.it); }); draw(); }
   /** 꺼내는 동안의 한 장면. t가 앞뒤로 흐르면 그대로 되감긴다. */
   function carry(b) {
     const { it, t } = held, e = ease(clamp(t)), { slot } = it;
-    home(it, P0, Q0); grip(it, P1, Q1); PC.copy(P0); PC.y += .05; PC.z += slot?.lean === LEANED ? .30 : .50; if (slot?.drawer || slot?.jar !== undefined) { PC.y += .42; PC.z -= .30; }
+    home(it, P0, Q0); grip(it, P1, Q1); PC.copy(P0); PC.y += .05; PC.z += slot?.hook ? .30 : .50; if (slot?.drawer || slot?.jar !== undefined) { PC.y += .42; PC.z -= .30; }
     const u = 1 - e; it.g.position.set(0, 0, 0).addScaledVector(P0, u * u).addScaledVector(PC, 2 * u * e).addScaledVector(P1, e * e); it.g.quaternion.slerpQuaternions(Q0, Q1, soft(clamp((e - .12) / .88)));
     const out = e > CLEAR; if (out !== (it.g.parent === front)) (out ? front : b.group).add(it.g);
     if (!out && it.g.parent === b.group) it.g.position.x -= it.bay * PITCH;
@@ -281,9 +293,8 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
     blot(b, it, 1 - clamp(e * 3.2)); key.intensity = 1.1 * clamp((e - CLEAR) / (1 - CLEAR)); front.environmentIntensity = mix(scene.environmentIntensity, 1.05, clamp((e - CLEAR) / (1 - CLEAR)));
     return e;
   }
-  const LEANED = 70;
   function doors(b, e) { // 유리문은 꺼내기 시작할 때 열리고, 넣을 때 마지막에 닫힌다
-    for (const side of ['doorL', 'doorR']) if (b.nodes?.[side]) b.nodes[side].rotation.y = (held?.it.slot?.door === side && held.it.bay === b.i ? soft(clamp(e / .26)) : 0) * (side === 'doorL' ? -1 : 1) * 112 * DEG;
+    for (const side of ['doorL', 'doorR']) if (b.nodes?.[side]) b.nodes[side].rotation.y = b.type === 'head' ? opened(b, side) * (side === 'doorL' ? -1 : 1) * WIDE * DEG : (held?.it.slot?.door === side && held.it.bay === b.i ? soft(clamp(e / .26)) : 0) * (side === 'doorL' ? -1 : 1) * 112 * DEG;
   }
 
   // ── 흐린 뒤 배경: 꺼내기 시작할 때 한 번만 그려 흐린다 ──
@@ -321,20 +332,26 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
     if (step(dt, before0 ? real : .016)) { before0 = true; draw(); } else before0 = false; // 쉬다가 그리는 첫 장면은 한 박자만 흐른다
     paint();
   }
-  let before0 = false;
+  let before0 = false, wasRub = 0;
   function step(dt, real) {
     let more = false;
     if (!drag?.on) {
       if (at !== goal) { speed += ((goal - at) * 150 - speed * 23) * dt; at += speed * dt; if (abs(goal - at) < .0008 && abs(speed) < .01) { at = goal; speed = 0; work(); } more = true; }
     }
     if (round(at) !== stood && bays[round(clamp(at, 0, bays.length - 1))]) { stood = round(at); onwalk?.(bays[clamp(stood, 0, bays.length - 1)]); }
-    for (const b of bays) if (b.type === 'head' && b.nodes) { // 서랍장 앞에 서면 서랍이 따라 나온다
-      const here = soft(clamp(1.25 - abs(b.i - at) * 1.7)), first = b.slots.some(x => x.drawer === 'drawer1') ? 'drawer1' : 'drawer0';
-      for (const d of ['drawer0', 'drawer1']) { const k = `${b.i}${d}`; drawers.want[k] ??= d === first ? 1 : 0; drawers.sum ??= {}; const v = drawers.sum[k] ?? drawers.want[k], to = drawers.want[k], n = abs(to - v) < .002 ? to : v + (to - v) * (1 - exp(-dt * 9)); drawers.sum[k] = n; if (n !== to) more = true; const open = n * (held ? 1 : here); if (open !== drawers.now[k]) { drawers.now[k] = open; if (b.nodes[d]) b.nodes[d].position.z = OPEN * open; b.items.forEach(it => { if (it.g && it.slot.drawer === d && held?.it !== it) place(it); }); } }
+    let rub = 0;
+    for (const b of bays) if (b.fronts && b.nodes) for (const { d } of b.fronts) { // 헤드장의 문과 서랍
+      const k = leaf(b, d), to = ajar.want[k] ??= 0, v = ajar.now[k] ??= 0, n = abs(to - v) < .002 ? to : v + (to - v) * (1 - exp(-dt * (drag?.part?.on && drag.part.k === k ? 34 : 8)));
+      if (n !== to) more = true;
+      if (n !== v) { if (d === 'drawer0') rub = max(rub, abs(n - v) / dt); if (v > .04 && n <= .04) noise.shut(d === 'drawer0' ? .5 : .24); else if (d !== 'drawer0' && !v) noise.latch(.22); }
+      ajar.now[k] = n; b.shown ??= {}; if (b.shown[d] === n) continue;
+      b.shown[d] = n; if (d === 'drawer0' && b.nodes[d]) { b.nodes[d].position.z = OPEN * n; b.items.forEach(it => { if (it.g && it.slot.drawer && held?.it !== it) place(it); }); }
     }
+    if (rub !== wasRub) { noise.slide(min(.5, rub * .16)); wasRub = rub; if (rub) more = true; }
+    for (const b of bays) for (const it of b.items) if (it.sway !== undefined && held?.it !== it) { it.vs += (-it.sway * 95 - it.vs * 3.4) * dt; it.sway += it.vs * dt; if (abs(it.sway) < .0008 && abs(it.vs) < .008) it.sway = undefined; else more = true; if (it.g?.parent === b.group) place(it); }
     if (held) {
       const H = held, { it } = H;
-      H.up ||= bays[it.bay].done; // 가구가 다 놓인 뒤에 꺼내기 시작한다
+      H.up ||= bays[it.bay].done && gates(it).every(d => opened(bays[it.bay], d) > .97); // 가구가 다 놓인 뒤에 꺼내기 시작한다
       if (H.up && H.t !== (H.dir > 0 ? 1 : 0) && !calm()) { H.t = clamp(H.t + H.dir * real / (H.dir > 0 ? .62 : .56)); more = true; }
       if (H.dir < 0 && (H.t <= 0 || !H.up) && !calm()) { stand(); doors(bays[it.bay], 0); put(it); return true; }
       if (H.vaz || H.vel) { H.az += H.vaz * dt; H.el = clamp(H.el + H.vel * dt, -80, 89); const k = exp(-dt * 5); H.vaz *= k; H.vel *= k; if (abs(H.vaz) + abs(H.vel) < 2) H.vaz = H.vel = 0; else more = true; }
@@ -351,9 +368,10 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   }
   function paint() {
     stand(); scene.environmentIntensity = .78;
+    bays.forEach(x => { if (x.group) x.group.visible = abs(x.i - at) * PITCH < PITCH / 2 + camera.position.z * HALF * aspect + .2; }); // 흐린 배경을 그리기 전에
     let e = 0; const b = held && bays[held.it.bay];
     if (held?.up) { if (!held.blur && ready && b.done) blur(b); e = carry(b); }
-    bays.forEach(x => { if (x.group) { x.group.visible = abs(x.i - at) * PITCH < PITCH / 2 + camera.position.z * HALF * aspect + .2; doors(x, e); } });
+    bays.forEach(x => { if (x.group) doors(x, e); });
     const k = held?.up ? soft(clamp((e - .22) / .66)) : 0, near_ = held?.it.g.parent === front;
     const { autoClear } = gl; gl.info.autoReset = false; gl.info.reset();
     if (k < 1) gl.render(scene, camera);
@@ -406,8 +424,21 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
       return;
     }
     fingers.set(e.pointerId, f); if (fingers.size > 1) { if (drag?.on) settle(0); drag = null; return; }
-    drag = { id: e.pointerId, x: e.clientX, from: at, on: false, v: 0, t: e.timeStamp };
+    drag = { id: e.pointerId, x: e.clientX, from: at, on: false, v: 0, t: e.timeStamp, part: grab(e) }; if (drag.part) noise.wake();
   });
+  /** 손가락이 문손잡이나 서랍 앞판, 열린 문에 닿았는지. 닫힌 문은 손잡이 둘레만 잡힌다: 나머지를 쓸면 옆으로 걷는다. */
+  function grab(e) {
+    const f = bays[goal]?.fronts?.find(x => x.el === e.target); if (!f) return null;
+    const k = leaf(f.b, f.d), from = opened(f.b, f.d), q = f.el.getBoundingClientRect(), s = f.d === 'doorL' ? 1 : -1;
+    if (f.d !== 'drawer0' && from < .3 && (abs(e.clientX - (s > 0 ? q.right : q.left)) > 52 || abs(e.clientY - (q.top + q.height * .6)) > 80)) return null;
+    return { ...f, k, from, s, on: false, v: 0 };
+  }
+  /** 서랍은 아래로 당기면 나오고, 문은 바깥쪽으로 젖히면 열린다. 놓은 자리에 그대로 멈춘다. */
+  function tug(e, f) {
+    const p = drag.part, drawer = p.d === 'drawer0', dx = f.x - f.x0, dy = f.y - f.y0;
+    if (!p.on) { if (hypot(dx, dy) < 7) return true; if (drawer ? abs(dy) <= abs(dx) : abs(dx) < abs(dy)) { drag.part = null; return false; } p.on = moved = true; p.x0 = f.x; p.y0 = f.y; box.setPointerCapture(e.pointerId); }
+    const to = clamp(p.from + (drawer ? (f.y - p.y0) / (tall * .24) : (p.x0 - f.x) * p.s / (wide * .34))), ms = max(4, e.timeStamp - drag.t); p.v = mix(p.v, (to - ajar.want[p.k]) / ms * 1000, .5); drag.t = e.timeStamp; ajar.want[p.k] = to; draw(); return true;
+  }
   box.addEventListener('pointermove', e => {
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
@@ -418,6 +449,7 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
       const ms = max(8, e.timeStamp - f.t); f.t = e.timeStamp; held.az += dx * .5; held.el = clamp(held.el + dy * .42, -80, 89); held.vaz = mix(held.vaz, dx * 500 / ms, .4); held.vel = mix(held.vel, dy * 420 / ms, .4); f.turn = true; draw(); return;
     }
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.part && tug(e, f)) return;
     if (!drag.on) { if (abs(f.x - f.x0) < 7) return; drag.on = moved = true; drag.x = e.clientX; drag.from = at; speed = 0; box.setPointerCapture(e.pointerId); work(); }
     const px = PITCH / (2 * HALF * stand() * aspect) * wide, to = drag.from - (e.clientX - drag.x) / px, end = bays.length - 1, ms = max(4, e.timeStamp - drag.t), was = at;
     at = to < 0 ? to * .28 : to > end ? end + (to - end) * .28 : to; drag.v = mix(drag.v, (at - was) / ms * 1000, .5); drag.t = e.timeStamp; draw();
@@ -426,6 +458,7 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
   const lift = e => {
     const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); clearTimeout(f.wait);
     if (held) { if (fingers.size < 2) pinch = null; if (held.grab && !fingers.size) held.grab = false; if (e.timeStamp - f.t > 60 || calm()) held.vaz = held.vel = 0; if (held.zoom < 1) held.zoom = 1; draw(); return; }
+    if (drag?.part?.on && drag.id === e.pointerId) { const p = drag.part, v = e.timeStamp - drag.t > 90 ? 0 : p.v, w = ajar.want[p.k]; drag = null; return pull(p.b, p.d, v > 1.2 ? 1 : v < -1.2 ? 0 : w < .10 ? 0 : w > .92 ? 1 : w); }
     if (drag?.id === e.pointerId) { if (drag.on) settle(e.timeStamp - drag.t > 90 ? 0 : drag.v); drag = null; draw(); }
   };
   box.addEventListener('pointerup', lift); box.addEventListener('pointercancel', lift);
@@ -450,7 +483,7 @@ export function roomStage(state, { onpick, onwalk, onstrike, onfail, start = nul
     },
     strikeAt(far = 0) { return held && onstrike(held.it.uid, strokeAt(held.it.kind, far, held.gap)); },
     get holding() { return held?.dir > 0 ? held.it.uid : null; }, get at() { return bays[goal]; },
-    free() { fingers.forEach(f => clearTimeout(f.wait)); if (held?.post) held.post.traverse(o => o.geometry?.dispose()); bays.forEach(b => { b.own?.forEach(g => g.dispose()); b.blobs?.dispose(); b.pegs?.forEach(m => m.dispose()); }); for (const k of ['a', 'b', 'pass', 'back', 'g']) mist[k]?.dispose(); key.dispose(); },
+    free() { noise.stop(); fingers.forEach(f => clearTimeout(f.wait)); if (held?.post) held.post.traverse(o => o.geometry?.dispose()); bays.forEach(b => { b.own?.forEach(g => g.dispose()); b.blobs?.dispose(); b.pegs?.forEach(m => m.dispose()); }); for (const k of ['a', 'b', 'pass', 'back', 'g']) mist[k]?.dispose(); key.dispose(); },
   };
   api.sign = JSON.stringify(arrange(state.gear)); plan();
   if (start) { const i = start.uid ? itemOf(start.uid)?.bay : bays.findIndex(b => b.type === start.type && b.n === start.n); if (i > 0) at = goal = i; }

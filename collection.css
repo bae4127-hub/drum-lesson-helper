@@ -11,6 +11,7 @@
 .room-pads { position: absolute; inset: 0; }
 .room-pad { position: absolute; inset: 0 auto auto 0; padding: 0; border: 0; border-radius: 10px; background: none; }
 .room-pad.disc { border-radius: 50%; }
+.room-pad.leaf { z-index: 1; touch-action: none; } /* 앞판과 문은 뒤에 든 헤드보다 앞에 있다 */
 .far .room-pad, .room-pad.far { width: 1px !important; height: 1px !important; transform: none !important; clip-path: inset(50%); }
 .room-pad:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
 .room :is(.room-names, .room-foot, .room-plate, .room-none) { color: var(--lit); }

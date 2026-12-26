@@ -16,3 +16,16 @@
 .play-pour { position: absolute; left: 50%; bottom: 84px; min-width: 116px; min-height: 50px; padding: 0 26px; transform: translateX(-50%); border: 1px solid color-mix(in oklab, var(--lit) 46%, transparent); border-radius: 25px; background: rgb(14 11 9 / .72); color: var(--lit); font-size: 1.05rem; font-weight: 600; animation: play-in .4s ease-out; }
 @keyframes play-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .play-pour { animation: none; } }
+.play-tools { display: flex; }
+.play-swap { min-width: 48px; display: grid; place-items: center; }
+.play-turn { grid-template-columns: 1fr; }
+.play-turn span { font-size: .95rem; font-weight: 600; }
+.play-turn small { margin-left: 8px; color: inherit; font-weight: 500; opacity: .8; }
+/* 철물점 */
+.store-money { margin: 0; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.store-kind { margin: 0 0 6px; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.store-row { min-height: 84px; }
+.store-row .what small { display: block; color: var(--muted); }
+.store-pic { width: 64px; height: 64px; flex: none; }
+.store-big { width: 190px; height: 190px; margin: 0 auto; display: block; }
+.store-cost { font-size: 1.5rem; }

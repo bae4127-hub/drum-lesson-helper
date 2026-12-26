@@ -335,7 +335,8 @@ softTouch();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paintTheme(app.trying ?? app.state.theme));
 loadSounds().catch(() => {}); // 실패하면 처음 소리를 낼 때 다시 시도하고 알려 준다
 const recovered = S.recoverLive(app.state);
-if (S.startTrial(app.state) || recovered) app.save();
+const gifts = [S.startTrial(app.state), S.startParcels(app.state)];
+if (gifts.some(Boolean) || recovered) app.save();
 app.render();
 if (loaded.broken) toast('저장된 자료를 읽지 못해 새로 시작했어. 원래 자료는 지우지 않았어.');
 else if (loaded.paid) {

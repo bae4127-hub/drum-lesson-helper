@@ -6,6 +6,9 @@ export const WOODS = { // 밀도 kg/m³, 세로 탄성률 Pa(wood-database.com�
   maple: { name: '메이플', rho: 705, E: 12.6e9, color: [.80, .62, .42], fig: .22 }, birch: { name: '버치', rho: 690, E: 13.9e9, color: [.83, .68, .49], fig: .16 },
   beech: { name: '비치', rho: 710, E: 14.3e9, color: [.76, .55, .38], fig: .20 }, mahogany: { name: '마호가니', rho: 590, E: 10.1e9, color: [.48, .23, .13], fig: .34 },
   walnut: { name: '월넛', rho: 610, E: 11.6e9, color: [.30, .18, .11], fig: .42 }, poplar: { name: '포플러', rho: 455, E: 10.9e9, color: [.74, .68, .50], fig: .14 },
+  oak: { name: '오크', rho: 700, E: 12.1e9, color: [.62, .46, .29], fig: .46 }, ash: { name: '애쉬', rho: 675, E: 12e9, color: [.79, .67, .50], fig: .44 }, cherry: { name: '체리', rho: 560, E: 10.3e9, color: [.62, .35, .21], fig: .20 },
+  bubinga: { name: '부빙가', rho: 890, E: 18.4e9, color: [.42, .17, .11], fig: .38 }, zebra: { name: '제브라', rho: 805, E: 16.4e9, color: [.60, .43, .25], fig: .95 }, padauk: { name: '파덕', rho: 745, E: 11.7e9, color: [.58, .17, .08], fig: .28 },
+  lauan: { name: '라왕', rho: 480, E: 9e9, color: [.55, .37, .25], fig: .10 }, // 허름한 합판의 겹: 어림한 값
 };
 export const NU = 168, NV = 56, RIM = 3;
 const L = ['O', 'I', 'c', 'ro', 'gl', 'la', 'bu', 'pa', 'pr', 'pg', 'pb'];
@@ -61,7 +64,7 @@ export class Wall {
   }
   drill(u, v, r) { const du = this.du(); r = max(r, this.dv * .75); let did = false; this.each(u, v, r + du * 4, r + du * 4, (k, x, y) => { const d = (hypot(x, y) - r) / du; if (d < this.c[k]) { if (this.c[k] > 0) did = true; this.c[k] = max(-RIM, d); } }); this.cut++; this.ver++; return did; }
   /** 사포: 튀어나온 곳부터 닳고 거친 결이 고와진다 */
-  sand(u, v, r, amount, side, all = false) { const F = this[side]; let took = 0, n = 0, mean = 0; this.each(u, v, all ? 1e3 : r, r, k => { if (this.c[k] > 0) { mean += F[k]; n++; } }); if (!n) return 0; mean /= n; this.each(u, v, all ? 1e3 : r, r, (k, x, y) => { if (this.c[k] <= 0 || (!all && hypot(x, y) > r)) return; const d = min(this.left(k), max(0, amount * 2e-5 + (mean - F[k]) * amount * .12)); F[k] += d; took += d; this.ro[k] += (.12 - this.ro[k]) * amount * .22; this.pa[k] *= 1 - amount * .10; this.la[k] *= 1 - amount * .12; this.bu[k] *= 1 - amount * .08; }); if (took) this.thin(); return max(1e-9, took); }
+  sand(u, v, r, amount, side, all = false, fine = .12) { const F = this[side]; let took = 0, n = 0, mean = 0; this.each(u, v, all ? 1e3 : r, r, k => { if (this.c[k] > 0) { mean += F[k]; n++; } }); if (!n) return 0; mean /= n; this.each(u, v, all ? 1e3 : r, r, (k, x, y) => { if (this.c[k] <= 0 || (!all && hypot(x, y) > r)) return; const d = min(this.left(k), max(0, amount * 2e-5 + (mean - F[k]) * amount * .12)); F[k] += d; took += d; this.ro[k] += (fine - this.ro[k]) * min(1, amount * .22); this.pa[k] *= 1 - amount * .10; this.la[k] *= 1 - amount * .12; this.bu[k] *= 1 - amount * .08; }); if (took) this.thin(); return max(1e-9, took); }
   /** 칠과 풀은 바깥이나 안쪽의 겉에 남는다. 안쪽에 칠한 것은 pa의 부호로 가른다 */
   paint(u, v, r, rgb, amount) { this.each(u, v, r, r, (k, x, y) => { const q = 1 - hypot(x, y) / r; if (q <= 0 || this.c[k] <= 0) return; const a = min(1, amount * q * 2), t = this.pa[k] + a > 0 ? a / (this.pa[k] + a) : 0; this.pr[k] += (rgb[0] - this.pr[k]) * max(t, a); this.pg[k] += (rgb[1] - this.pg[k]) * max(t, a); this.pb[k] += (rgb[2] - this.pb[k]) * max(t, a); this.pa[k] = min(1, this.pa[k] + a * (1 - this.la[k] * .7)); }); this.ver++; }
   lacquer(u, v, r, amount) { this.each(u, v, r, r, (k, x, y) => { const q = 1 - hypot(x, y) / r; if (q > 0 && this.c[k] > 0) { this.la[k] = min(1, this.la[k] + amount * q); this.ro[k] = max(.05, this.ro[k] - amount * q * .5); } }); this.ver++; }

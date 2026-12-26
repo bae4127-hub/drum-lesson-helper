@@ -1,6 +1,6 @@
 // 놀이방에서 만들어 보관함에 넣은 악기: 어디서나 쓰는 모형과 소리를 만들어 준다.
 import { T, makers } from '../models.js';
-import { Plate } from './metal.js';
+import { Plate, METALS } from './metal.js';
 import { Wall } from './wood.js';
 import { Skin, inkOf, hoopHead, lugsOf } from './looks.js';
 import { plate, drum } from './voice.js';
@@ -18,4 +18,4 @@ makers.made = modelOf;
 export function voiceOf(p, far = .5, snare = false) {
   const zone = far < .3 ? 0 : far < .8 ? 1 : 2, key = `${p.id}:${zone}`; if (!voices.has(key)) { const b = open(p).body, s = b.shape(), top = b.heads?.[1] ? 1 : 0; voices.set(key, p.made.type === 'plate' ? plate(s, [.16, .55, .95][zone], { count: 420, seconds: 3.6 }) : drum(s, { where: zone === 2 && far > .95 ? 'rim' : 'head', at: [.1, .55, .85][zone], top, snare })); if (voices.size > 24) voices.delete(voices.keys().next().value); } return voices.get(key);
 }
-export const alloyText = p => { const all = Object.values(p.mix).reduce((a, b) => a + b, 0); return [['cu', '구리'], ['sn', '주석'], ['zn', '아연'], ['ag', '은']].filter(([k]) => p.mix[k] / all > .004).map(([k, n]) => `${n} ${Math.round(p.mix[k] / all * 100)}`).join(', '); };
+export const alloyText = p => { const all = Object.values(p.mix).reduce((a, b) => a + b, 0); return Object.entries(METALS).map(([k, q]) => [k, q.name]).filter(([k]) => p.mix[k] / all > .004).map(([k, n]) => `${n} ${Math.round(p.mix[k] / all * 100)}`).join(', '); };

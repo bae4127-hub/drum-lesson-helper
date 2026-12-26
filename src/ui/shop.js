@@ -1,5 +1,5 @@
 // 악기점: 진열창 → 코너와 브랜드 → 상품 → 장바구니 → 결제 → 배송 조회 → 상자 열기. 무엇을 어떻게 진열할지는 shelf.js가 정한다.
-import { h, s, icon, toast, sheet, field, ask, line, head, figure, noIme, calm } from './dom.js';
+import { h, icon, toast, sheet, field, ask, line, head, figure, noIme, calm } from './dom.js';
 import { depthOf } from './nav.js';
 import { productStage } from './stage.js';
 import { unlock, stroke } from '../audio.js';
@@ -9,6 +9,7 @@ import { PRODUCTS, PART_OF, product, kindName, isDrum, inches, sizesOf, firstCho
 import { costOf, STORE, COURIER, REQUESTS, STAGE_NAMES, orderName, waybill, trackOf, stageText, timeText, dayText } from '../shop.js';
 import { DEPARTMENTS, shelfOf, tagOf, scaleIn, priceOf, cutOf, onSale, windowItem, saleWeek, isNew, SORTS, sift, facetsOf, brands, byKind, search, fitsOf } from '../shelf.js';
 import { aboutOf, photosOf } from '../about.js';
+import { unboxPage } from './unbox.js';
 
 /** 악기점 안에서는 누를 때마다 한 단계 깊어져서, 뒤로 가면 언제나 보던 곳이 나온다. */
 const go = (app, name, more) => app.go('omuel', { name, ...more, ...(app.tab === 'omuel' && app.page && { deep: (depthOf('omuel', app.page) ?? 1) + 1 }) });
@@ -279,8 +280,8 @@ function orderPage(app) {
     h('section', { class: 'stack' }, h('h2', { class: 'ask' }, o.canceledAt ? '취소한 주문' : o.openedAt ? '받은 택배' : stageText(o)),
       !o.canceledAt && h('ol', { class: 'track', style: { '--at': t.stage / (STAGE_NAMES.length - 1) } }, STAGE_NAMES.map((name, i) => h('li', { class: i <= t.stage ? 'on' : '', 'aria-current': i === t.stage ? 'step' : null }, i === t.stage && h('i', {}, icon(i === 4 ? 'box' : 'truck', 18)), h('span', {}, name)))),
       live && t.arrived && h('button', { class: 'btn primary', onclick: () => unbox(app, o) }, '상자 열기')),
-    h('ul', { class: 'lines' }, o.items.map(i => h('li', { class: 'line shop-row' }, pic(i), h('span', { class: 'what' }, nameOf(i), paidTag(i))))),
-    table([[o.canceledAt ? '돌려받은 돈' : '결제한 돈', won(o.total)], !o.canceledAt && ['운송장', !t.canCancel && `${COURIER} ${waybill(o)}`], ['배송 요청', o.request]]),
+    h('ul', { class: 'lines' }, o.items.map(i => h('li', { class: 'line shop-row' }, pic(i), h('span', { class: 'what' }, nameOf(i), !o.demo && paidTag(i))))),
+    table([[o.canceledAt ? '돌려받은 돈' : '결제한 돈', o.demo ? '예시' : won(o.total)], !o.canceledAt && ['운송장', !t.canCancel && `${COURIER} ${waybill(o)}`], ['배송 요청', o.request]]),
     !o.canceledAt && h('ol', { class: 'trail' }, [...t.past].reverse().map(x => h('li', {}, h('time', {}, dayText(x.at), h('br'), timeText(x.at)), h('div', {}, h('b', {}, x.name), h('span', {}, x.place))))),
     live && t.canCancel && h('button', { class: 'btn quiet danger', onclick: () => ask('주문을 취소할까?', `${won(o.total)}이 통장으로 돌아와.`, '주문 취소', () => {
       const ok = S.cancelOrder(state, o.id);
@@ -298,44 +299,11 @@ export function parcelLines(app) {
   }));
 }
 
-export const SHOP = { shop: shopPage, sale: salePage, goods: goodsPage, brands: brandsPage, brand: brandPage, find: findPage, item: itemPage, cart: cartPage, orders: ordersPage, order: orderPage, courier: courierPage };
+export const SHOP = { shop: shopPage, sale: salePage, goods: goodsPage, brands: brandsPage, brand: brandPage, find: findPage, item: itemPage, cart: cartPage, orders: ordersPage, order: orderPage, courier: courierPage, unbox: openPage };
 
 // ── 상자 열기 ─────────────────────────────────────────
-function carton(app, o) {
-  const bars = Array.from(waybill(o).replaceAll('-', '')).flatMap((c, i) => [Number(c) % 3 + 1, (Number(c) + i) % 2 + 1]);
-  let x = 0;
-  const back = s('svg', { viewBox: '0 0 300 250' }, s('ellipse', { cx: 150, cy: 236, rx: 132, ry: 11, class: 'shade' }), s('path', { d: 'M28 108L62 66H238L272 108Z', fill: '#5d3f22' }), s('path', { d: 'M62 66H238V100H62Z', fill: '#a97b4b' }), s('path', { d: 'M28 108L62 66V108Z', fill: '#8f6539' }), s('path', { d: 'M272 108L238 66V108Z', fill: '#8f6539' }));
-  const front = s('svg', { viewBox: '0 0 300 250' },
-    s('defs', {}, s('linearGradient', { id: 'card', x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': '#d1a26c' }), s('stop', { offset: 1, 'stop-color': '#b58450' }))),
-    s('path', { d: 'M28 108H272V234H28Z', fill: 'url(#card)', stroke: '#8a6034' }),
-    Array.from({ length: 12 }, (_, i) => s('path', { d: `M28 ${118 + i * 10}H272`, stroke: '#8a6034', 'stroke-opacity': 0.1 })),
-    s('path', { d: 'M138 108H162V140H138Z', fill: '#efe3c4', 'fill-opacity': 0.75, class: 'tape' }),
-    s('g', { class: 'label', transform: 'translate(168 146)' }, s('rect', { width: 92, height: 74, rx: 2, fill: '#fdfdfb' }), s('rect', { width: 92, height: 13, rx: 2, fill: '#475e7b' }), s('text', { x: 6, y: 10, fill: '#fff', 'font-size': 8.5, 'font-weight': 700 }, COURIER),
-      s('text', { x: 6, y: 25, 'font-size': 8, fill: '#222' }, `${(app.state.settings.name || '내').slice(0, 6)} 연습실`), s('text', { x: 6, y: 36, 'font-size': 6.5, fill: '#444' }, o.request),
-      bars.map((w, i) => { const at = x; x += w; return i % 2 ? null : s('rect', { x: 6 + at * 1.5, y: 42, width: w * 1.5, height: 18, fill: '#1a1a1a' }); }), s('text', { x: 6, y: 69, 'font-size': 6.5, fill: '#222' }, waybill(o))),
-    s('g', { fill: 'none', stroke: '#7a5229', 'stroke-width': 2, transform: 'translate(44 192)' }, s('path', { d: 'M4 0h14l-2 12a5 5 0 0 1-10 0zM11 17v10M5 27h12' }), s('path', { d: 'M38 28V6M31 12l7-8 7 8M54 28V6M47 12l7-8 7 8' })),
-    s('path', { d: 'M28 108L62 66H150V108Z', fill: '#d9ac77', stroke: '#8a6034', class: 'lid left' }), s('path', { d: 'M272 108L238 66H150V108Z', fill: '#d3a570', stroke: '#8a6034', class: 'lid right' }),
-    s('path', { d: 'M138 108V66H162V108Z', fill: '#efe3c4', 'fill-opacity': 0.85, class: 'tape' }));
-  return { back, front };
-}
-
-export function unbox(app, order) {
-  const { state } = app, art = carton(app, order), goods = h('div', { class: 'inside' }), box = h('div', { class: 'carton' }, art.back, goods, art.front), foot = h('div', { class: 'stack' });
-  let opened = false;
-  sheet('택배 상자', close => {
-    foot.append(h('button', { class: 'btn primary', onclick: () => {
-      const items = S.openParcel(state, order.id);
-      if (!items) return close();
-      opened = true;
-      app.save();
-      goods.append(...items.slice(0, 4).map((g, i, all) => { const img = h('img', { src: shopPhoto(product(g.id), g.finish), alt: '' }); img.style.setProperty('--n', i); img.style.setProperty('--x', `${(i - (all.length - 1) / 2) * 58 / Math.max(1, all.length - 1)}%`); return img; }));
-      box.classList.add('open');
-      items.forEach((g, i) => setTimeout(() => { if (box.isConnected) hear(product(g.id), S.headOf(state, g)?.id); }, 900 + i * 420));
-      const one = items.length === 1 && items[0];
-      foot.replaceChildren(items.length ? h('ul', { class: 'lines', 'aria-live': 'polite' }, items.map(g => h('li', { class: 'line gearline' }, h('span', { class: 'what' }, nameOf(g))))) : '',
-        h('button', { class: 'btn primary', onclick: () => { close(); if (one) app.go('drums', { name: 'gear', id: one.uid }); else app.go('drums'); } }, '내 드럼에서 보기'));
-      foot.querySelector('button').focus({ preventScroll: true });
-    } }, '상자 열기'));
-    return [box, foot];
-  }, { onclose: () => { if (opened) app.render(); } });
+export const unbox = (app, order) => go(app, 'unbox', { id: order.id });
+function openPage(app) {
+  const o = S.arrivedOrders(app.state).find(x => x.id === app.page.id);
+  return o ? unboxPage(app, o, hear) : orderPage(app);
 }

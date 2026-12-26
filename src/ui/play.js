@@ -2,10 +2,12 @@
 import { h, icon, sheet, toast, choices, calm } from './dom.js';
 import { renderer, takeOver, holds } from './stage.js';
 import { surroundings } from './room.js';
-import { works, STATIONS, TOOLS } from '../play/works.js';
+import { works, STATIONS } from '../play/works.js';
 import { plate, drum, knock, loop } from '../play/voice.js';
 import { unlock, sing, drone, context } from '../audio.js';
 import { alloyText } from '../play/made.js';
+import { goodsOf, isTool } from '../play/goods.js';
+import { storePage } from './store.js';
 import * as S from '../store.js';
 
 // ── 물음표를 눌렀을 때만 보이는 사실 ──────────────────
@@ -35,7 +37,8 @@ function speaker() {
 const clamp = v => Math.min(1, Math.max(0, v));
 
 export function render(app) {
-  const { state } = app, gl = renderer(), title = h('header', { class: 'hero top' }, h('h1', {}, '놀이방'), gl && h('button', { class: 'iconbtn', 'aria-label': '실제로는 어떻게 만드는지', onclick: () => facts() }, icon('ask')));
+  if (app.page?.name === 'store') return storePage(app);
+  const { state } = app, gl = renderer(), title = h('header', { class: 'hero top' }, h('h1', {}, '놀이방'), gl && h('div', { class: 'play-tools' }, h('button', { class: 'iconbtn', 'aria-label': '철물점', onclick: () => app.go('play', { name: 'store' }) }, icon('cart', 23)), h('button', { class: 'iconbtn', 'aria-label': '실제로는 어떻게 만드는지', onclick: () => facts() }, icon('ask'))));
   if (!gl) return h('div', { class: 'page' }, title, h('p', { class: 'ask' }, '이 기기에서는 3D를 그릴 수 없어서 놀이방을 열지 못해.'));
   const box = h('div', { class: 'gl play-gl', 'data-instant': true, role: 'application', 'aria-label': '작업장. 물건을 끌어 옮기고, 벽의 도구를 눌러 쥔다' }), names = h('div', { class: 'play-names' }), hand = h('div', { class: 'play-hand' }), pour = h('button', { class: 'play-pour', hidden: true, onclick: () => { unlock().catch(() => {}); w.tip(); draw(); } }), el = h('div', { class: 'page room play' }, title, h('div', { class: 'stagebox play-view' }, box, names, hand, pour));
   const sound = speaker(); let w = null, asked = false, before = 0, slow = 0, ratio = Math.min(devicePixelRatio, 2), saveTimer = 0;
@@ -48,14 +51,16 @@ export function render(app) {
     if (gone < .3) { slow += ((gone > .026 ? 1 : 0) - slow) * .04; if (slow > .7 && ratio > 1) { ratio = Math.max(1, ratio - .25); slow = 0; } }
     const on = w.step(dt); w.paint(box.clientWidth, box.clientHeight, ratio); mark(); if (on) draw();
   }
-  const keep = () => { if (w?.dirty) { w.letGo(); state.play = w.save(); w.clean(); app.save(); } };
+  const keep = () => { S.stampBench(state); if (w?.dirty) { w.letGo(); state.play = w.save(); w.clean(); } app.save(); };
+  const shop = { left: id => S.stockOf(state, id), use: id => S.moveStock(state, id, -1), back: id => S.moveStock(state, id, 1), has: id => S.hasTool(state, id), picked: kind => state.shed.pick[kind], pick(kind, id) { state.shed.pick[kind] = id; app.save(); } };
   function mark() { const now = Math.abs(w.view.to - STATIONS[0].x) < .5 ? w.pour : null; if (pour.dataset.now !== String(now)) { pour.dataset.now = String(now); pour.hidden = !now; pour.textContent = now === 'on' ? '그만' : '붓기'; } for (const [i, b] of [...names.children].entries()) { const x = STATIONS[i].x, near = Math.abs(w.view.to - x) < .5; if (near) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); } }
   names.append(...STATIONS.map(s => h('button', { onclick: () => { w?.station(s.x); draw(); } }, s.name)));
   /** 손에 무엇이 있느냐에 따라 아래쪽이 바뀐다 */
   function drawHand() {
-    const t = w.held, tool = w.hand; el.classList.toggle('busy-hand', Boolean(t || tool)); hand.replaceChildren(); if (t) {
+    const t = w.held, tool = w.handle; el.classList.toggle('busy-hand', Boolean(t || tool)); hand.replaceChildren(); if (t) {
       const strip = h('div', { class: 'play-turn', role: 'slider', 'aria-label': t.kind === 'pot' ? '기울이기' : '돌리기', 'aria-valuenow': 0, 'data-instant': true }, icon(t.kind === 'pot' ? 'tilt' : 'turn', 26)); let p = null; strip.addEventListener('pointerdown', e => { e.preventDefault(); p = [e.clientX, e.clientY]; strip.setPointerCapture(e.pointerId); }); strip.addEventListener('pointermove', e => { if (!p) return; w.turn(e.clientX - p[0], e.clientY - p[1]); p = [e.clientX, e.clientY]; draw(); }); const end = () => { p = null; w.settle(); draw(); }; strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end); hand.append(strip);
-    } else if (tool) hand.append(h('span', {}, TOOLS[tool]), h('button', { onclick: () => { w.stow(); draw(); } }, '내려놓기'));
+      const g = w.fresh(t) && goodsOf(t.from), left = g && shop.left(g.id); if (g) strip.prepend(h('span', {}, g.name, Number.isFinite(left) && h('small', {}, `${left}개 남음`)));
+    } else if (tool) hand.append(...(tool.many > 1 ? [h('button', { class: 'play-swap', 'aria-label': '앞의 것', onclick: () => { w.swap(-1); draw(); } }, icon('back', 20)), h('span', { 'aria-live': 'polite' }, tool.name), h('button', { class: 'play-swap', 'aria-label': '다음 것', onclick: () => { w.swap(1); draw(); } }, icon('next', 20))] : [h('span', {}, tool.name)]), h('button', { onclick: () => { w.stow(); draw(); } }, '내려놓기'));
   }
   const at = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   box.addEventListener('pointerdown', e => { if (e.button || !w) return; e.preventDefault(); unlock().catch(() => {}); try { box.setPointerCapture(e.pointerId); } catch { /* 이미 뗀 손가락 */ } w.down(e.pointerId, ...at(e)); draw(); });
@@ -66,9 +71,9 @@ export function render(app) {
   const ready = t => (t.plate && !t.plate.liquid && t.size > .07 && (t.plate.hot ?? 0) < 90) || (t.wall?.r && t.wall.heads.some(Boolean));
   function facts() {
     const now = STATIONS.reduce((a, s) => (Math.abs(s.x - w.view.to) < Math.abs(a.x - w.view.to) ? s : a)), tool = w.hand, list = w.things.filter(ready), hot = w.things.filter(t => t.plate && !t.plate.liquid && t.size > .07 && !ready(t));
-    sheet(tool ? TOOLS[tool] : now.name, close => [h('div', { class: 'play-facts' }, (FACT[tool] ?? FACT[now.id]).map(t => h('p', {}, t))),
+    sheet(tool ? w.handle.name : now.name, close => [h('div', { class: 'play-facts' }, (FACT[tool] ?? FACT[now.id]).map(t => h('p', {}, t))),
       list.length + hot.length > 0 && h('div', { class: 'lines' }, hot.map(t => h('div', { class: 'line' }, h('span', { class: 'what' }, `심벌 ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '아직 뜨거워'))), list.map(t => h('button', { class: 'line', onclick: () => { close(); takeHome(t); } }, h('span', { class: 'what' }, `${t.plate ? '심벌' : '북'} ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '보관함에 넣기'), icon('next', 18)))),
-      h('button', { class: 'btn quiet', onclick: () => { close(); tidy(); } }, '작업대 치우기')]);
+      h('p', { class: 'sub' }, `놀이방에서 나가고 ${S.BENCH_MINUTES}분이 지나면 작업대가 비워져.`), h('button', { class: 'btn', onclick: () => { close(); tidy(); } }, '초기화하기')]);
   }
   function takeHome(t) {
     const inch = Math.round(t.size * 2 / .0254), kinds = t.plate ? [{ id: 'splash', name: '스플래시' }, { id: 'crash', name: '크래시' }, { id: 'ride', name: '라이드' }] : [{ id: 'snare', name: '스네어' }, { id: 'tom', name: '탐' }, { id: 'floor', name: '플로어탐' }]; let kind = t.plate ? (inch < 13 ? 'splash' : inch > 19 ? 'ride' : 'crash') : inch < 13 ? 'tom' : 'snare';
@@ -76,13 +81,13 @@ export function render(app) {
       w.letGo(); const data = t.plate ? t.plate.save() : t.wall.save(), g = S.keepMade(state, { kind, type: t.plate ? 'plate' : 'wall', inch, depth: t.wall ? t.wall.depth : 0, note: t.plate ? alloyText(t.plate) : '', data }); const i = w.things.indexOf(t); if (i >= 0) w.discard(t); state.play = w.save(); app.save(); close(); draw(); toast('보관함에 넣었어.', { label: '보기', run: () => app.go('drums', { name: 'gear', id: g.uid }) });
     } }, '넣기')]);
   }
-  function tidy() { const old = state.play; w.letGo(); state.play = null; restart(); app.save(); toast('작업대를 치웠어.', { label: '되돌리기', run: () => { state.play = old; app.save(); restart(); } }); }
+  function tidy() { w.letGo(); state.play = w.save(); const old = S.clearBench(state); restart(); app.save(); toast('처음으로 돌려놨어.', { label: '되돌리기', run: () => { if (!holds(api)) return; S.restoreBench(state, old); app.save(); restart(); } }); }
   function restart() { w.free(); open(); draw(); }
-  function open() { w = works({ gl, env: surroundings(gl), saved: state.play, sound, onchange: () => drawHand() }); drawHand(); }
+  function open() { w = works({ gl, env: surroundings(gl), saved: state.play, sound, shop, onchange: () => drawHand() }); drawHand(); }
 
-  takeOver(api); gl.domElement.style.opacity = 0; box.prepend(gl.domElement);
+  S.enterBench(state); app.save(); takeOver(api); gl.domElement.style.opacity = 0; box.prepend(gl.domElement);
   new ResizeObserver((_, me) => { if (!holds(api)) return me.disconnect(); draw(); }).observe(box);
   setTimeout(() => { if (!holds(api)) return; open(); before = performance.now(); w.step(.016); gl.compileAsync(w.scene, w.camera).catch(() => {}).then(() => { if (!holds(api)) return; gl.domElement.style.transition = calm() ? 'none' : 'opacity .45s'; gl.domElement.style.opacity = 1; performance.mark('play'); draw(); }); }, 30);
-  saveTimer = setInterval(() => { if (w?.dirty && !w.held && !w.hand && !w.busy && w.pour !== 'on') { const s = w.things.some(t => t.plate?.liquid || (t.plate?.hot ?? 0) > 200); if (!s) keep(); } }, 20000);
-  app.leave = () => { if (w) keep(); }; return el;
+  saveTimer = setInterval(() => { if (document.hidden) return; S.stampBench(state); if (w?.dirty && !w.held && !w.hand && !w.busy && w.pour !== 'on') { const s = w.things.some(t => t.plate?.liquid || (t.plate?.hot ?? 0) > 200); if (!s) keep(); } }, 20000);
+  app.leave = () => { if (w) keep(); else S.stampBench(state); }; app.resume = () => { if (S.enterBench(state)) { if (w) restart(); } app.save(); }; return el;
 }

@@ -1,11 +1,11 @@
 // 인터넷이 없어도 열리게 한다. 파일을 바꾸면 VERSION을 올린다.
 // 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
-const VERSION = 'v8';
+const VERSION = 'v9';
 const list = (dir, ext, names) => names.trim().split(/\s+/).map(n => `${dir}/${n}.${ext}`);
 const FILES = [
   './', 'styles.css', 'collection.css', 'shop.css', 'play.css', 'manifest.webmanifest',
   ...list('icons', 'png', 'icon-180 icon-192 icon-512 maskable-192 maskable-512'),
-  ...list('src', 'js', `about app articles audio clicks course game gear glyphs models motion notate pattern persist pitch play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints room sequencer shapes shelf shop store themes time transcript ui/bank ui/compose ui/diary ui/dom ui/drums ui/editor ui/hands ui/install ui/lcd ui/learn ui/lessons ui/metro ui/nav ui/omuel ui/play ui/playlist ui/room ui/score ui/shop ui/stage ui/themes ui/today ui/train ui/tuner`),
+  ...list('src', 'js', `about app articles audio clicks course foley game gear glyphs models motion notate packs pattern persist pitch play/goods play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints room sequencer shapes shelf shop store themes time transcript ui/bank ui/compose ui/diary ui/dom ui/drums ui/editor ui/hands ui/install ui/lcd ui/learn ui/lessons ui/metro ui/nav ui/omuel ui/play ui/playlist ui/room ui/score ui/shop ui/stage ui/store ui/themes ui/today ui/train ui/tuner ui/unbox`),
   'lib/three.js', 'lib/marks.js', 'lib/physics.js', 'lib/arms/arms.js', 'lib/arms/arms.bin', 'lib/arms/grips.js', ...list('fonts', 'woff2', 'numbers sentence'),
   ...list('img', 'webp', `dial stick`),
   ...list('img/shop', 'webp', `agop-ion-china agop-trad-dark agop-trad-splash agop-xist-crash agop-xist-dark-ride agop-xist-hat aquarian-hi-energy

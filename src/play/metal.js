@@ -5,29 +5,36 @@ const { min, max, abs, hypot, exp, sqrt, cos, sin, round, floor, PI } = Math, cl
 export const METALS = {
   cu: { name: '구리', rho: 8960, color: [.86, .40, .24] }, sn: { name: '주석', rho: 7310, color: [.78, .79, .80] },
   zn: { name: '아연', rho: 7140, color: [.68, .72, .77] }, ag: { name: '은', rho: 10490, color: [.93, .92, .89] },
+  ni: { name: '니켈', rho: 8900, color: [.74, .71, .66] }, al: { name: '알루미늄', rho: 2700, color: [.88, .89, .90] }, fe: { name: '철', rho: 7850, color: [.55, .56, .57] },
 };
 const line = (points, x) => { let k = 1; while (k < points.length - 1 && x > points[k][0]) k++; const [a, b] = [points[k - 1], points[k]]; return a[1] + (b[1] - a[1]) * clamp((x - a[0]) / (b[0] - a[0])); };
 // 구리-주석 상태도에서 읽은 값(무게 %). 다 녹는 온도와 다 굳는 온도
 const LIQUID = [[0, 1085], [10, 1005], [13.5, 975], [20, 890], [25.5, 798], [40, 725], [60, 610], [80, 530], [92.4, 415], [99.3, 227], [100, 232]];
 const SOLID = [[0, 1085], [5, 970], [13.5, 798], [25.5, 798], [38, 640], [60, 415], [92.4, 227], [100, 232]];
+// 구리에 알루미늄을 더할 때 다 녹는 온도(무게 %)
+const ALU = [[0, 1085], [8.5, 1037], [12.4, 1049], [25, 960], [40, 620], [54, 591], [67, 548], [100, 660]], PURE = { cu: 1085, sn: 232, zn: 420, ag: 962, ni: 1455, al: 660, fe: 1538 };
 
 /** 섞은 무게로 합금의 성질을 정한다. */
 export function alloyOf(mix) {
-  const m = Object.values(mix).reduce((a, b) => a + b, 0) || 1, w = k => (mix[k] ?? 0) / m, sn = w('sn') * 100, zn = w('zn') * 100, ag = w('ag') * 100;
-  const base = 100 - zn - ag, pure = base > 1 ? sn / base * 100 : 0; // 아연과 은은 구리와 주석의 상태도를 조금 내린다
+  const m = Object.values(mix).reduce((a, b) => a + b, 0) || 1, w = k => (mix[k] ?? 0) / m, sn = w('sn') * 100, zn = w('zn') * 100, ag = w('ag') * 100, ni = w('ni') * 100, al = w('al') * 100, fe = w('fe') * 100;
+  const base = 100 - zn - ag - ni - al - fe, pure = base > 1 ? sn / base * 100 : 0; // 아연과 은은 구리와 주석의 상태도를 조금 내린다
   const drop = zn * 4.4 + min(ag, 28) * 6 + max(0, ag - 28) * 6 * .62 - (ag > 28 ? (ag - 28) * 5.4 : 0), hot = base > 1 ? 1 : 0;
-  const melt = hot ? line(LIQUID, pure) - drop : zn > ag ? 420 : 962, freeze = hot ? min(melt - 2, line(SOLID, pure) - drop * 1.05) : melt - 2;
+  const lift = ni * 3.7 + fe * 4.5 + line(ALU, al) - 1085, main = Object.keys(PURE).reduce((a, k) => (w(k) > w(a) ? k : a), 'cu'), light = al > 45; // 니켈과 철은 녹는 온도를 올리고 알루미늄은 내린다
+  const melt = light ? line(ALU, al) - min(60, (sn + zn) * 3) : hot ? line(LIQUID, pure) - drop + lift : PURE[main], freeze = light || !hot ? melt - 2 : min(melt - 2, line(SOLID, pure) - drop * 1.05 + lift);
   const rho = 1 / Object.keys(METALS).reduce((a, k) => a + w(k) / METALS[k].rho, 0), color = [0, 1, 2].map(i => Object.keys(METALS).reduce((a, k) => a + w(k) * METALS[k].color[i], 0));
-  const gold = min(1, (sn / 18 + zn / 28)) * w('cu'); // 주석과 아연이 붉은 구리를 금빛으로, 주석이 더 많으면 은빛으로
-  const tint = [.86, .66, .34], shade = color.map((c, i) => c + (tint[i] - c) * gold * (sn > 26 ? max(0, 1 - (sn - 26) / 8) : 1));
+  const gold = min(1, (sn / 18 + zn / 28 + min(al, 12) / 9)) * w('cu') * (1 - min(1, ni / 14)); // 주석과 아연이 붉은 구리를 금빛으로, 주석이 더 많으면 은빛으로
+  const tint = [.86, .66, .34], pale = min(1, ni / 20), shade = color.map((c, i) => c + ([.76, .74, .69][i] - c) * pale).map((c, i) => c + (tint[i] - c) * gold * (sn > 26 ? max(0, 1 - (sn - 26) / 8) : 1));
   return {
-    melt: max(150, melt), freeze: max(140, freeze), rho, color: shade, sn, zn, ag, E: (117 - sn * .55 - zn * .3 - ag * .35) * 1e9,
-    hard: .55 + min(sn, 26) * .055 + zn * .012, // 순구리에 견준 단단함
-    brittle: soft(9, 21, sn) * .8 + soft(26, 32, sn) * (1 - soft(85, 97, sn)) * .9, // 천천히 식힌 B20은 델타 상 때문에 잘 깨진다
-    always: soft(25, 31, sn) * (1 - soft(85, 97, sn)), // 주석이 너무 많으면 담금질해도 깨진다
-    damp: 1 + abs(sn - 20) * (sn < 20 ? .022 : .05) + zn * .01 + (sn > 60 ? 3 : 0),
+    melt: max(150, melt), freeze: max(140, freeze), rho, color: shade, sn, zn, ag, ni, al, fe, E: (117 - sn * .55 - zn * .3 - ag * .35 + ni * .83 - al * .47 + fe * .83) * 1e9,
+    hard: .55 + min(sn, 26) * .055 + zn * .012 + ni * .012 + (al > 45 ? -.15 : min(al, 14) * .06) + fe * .013, // 순구리에 견준 단단함
+    brittle: soft(9, 21, sn) * .8 + soft(26, 32, sn) * (1 - soft(85, 97, sn)) * .9 + soft(13, 20, al) * (1 - soft(60, 90, al)) * .9, // 천천히 식힌 B20은 델타 상 때문에 잘 깨진다
+    always: max(soft(25, 31, sn) * (1 - soft(85, 97, sn)), soft(15, 25, al) * (1 - soft(60, 90, al))), // 주석이 너무 많으면 담금질해도 깨진다
+    damp: 1 + abs(sn - 20) * (sn < 20 ? .022 : .05) + zn * .01 + (sn > 60 ? 3 : 0) + al * .012 - fe * .004,
   };
 }
+
+/** 잘라 파는 둥근 판 */
+export function disc(r, h, mix, quench = false) { const p = new Plate(mix); for (let k = 0; k < N * N; k++) { const d = hypot(...p.xy(k)); p.c[k] = clamp((r - d) / p.dx, -RIM, RIM); if (p.c[k] > -1.5) { p.h[k] = h; p.T[k] = AIR; p.sh[k] = .3; p.q[k] = quench ? 1 : 0; } } p.cut++; p.ver++; return p; }
 
 export const N = 97, MID = (N - 1) / 2, AIR = 22;
 const EMIT = .6 * 5.67e-8, CP = 390, LATENT = 185000, RIM = 3; // RIM: c를 재는 최대 칸 수
@@ -109,6 +116,10 @@ export class Plate {
     this.hits++; this.ver++; const risk = this.risk(k) * e * clamp(.004 / h0, .3, 2);
     return { crack: risk > 2.2 ? this.crack(x, y, min(.16, risk * .012)) : 0, soft: give };
   }
+  /** 나무 망치: 두께는 그대로 두고 모양만 움직인다 */
+  push(x, y, e, r) { const k = this.at(x, y); if (!this.solid(k)) return false; const deep = min(.004, e * this.give(k) * 4e-4 * clamp(.002 / this.h[k], .1, 2)); this.each(x, y, r * 3, (n, d) => { if (this.c[n] > -1) this.z[n] -= deep * exp(-((d / r) ** 2)); }); this.ver++; return true; }
+  /** 평망치: 둘레의 높이에 맞춰 편다 */
+  level(x, y, r, a) { let sum = 0, n = 0; this.each(x, y, r, k => { if (this.solid(k)) { sum += this.z[k]; n++; } }); if (!n) return; this.each(x, y, r, (k, d) => { if (this.c[k] > -1) this.z[k] += (sum / n - this.z[k]) * a * (1 - (d / r) ** 2); }); this.ver++; }
   /** 금이 간다: 때린 자리에서 가까운 가장자리 쪽으로 비뚤비뚤 */
   crack(x, y, len, way = Math.atan2(y, x) + (Math.random() - .5) * 1.4) {
     let px = x, py = y; for (let s = 0; s < len; s += .012) { const nx = px + cos(way) * .012, ny = py + sin(way) * .012; this.slit(px, py, nx, ny, .0009, true); px = nx; py = ny; way += (Math.random() - .5) * .9; }

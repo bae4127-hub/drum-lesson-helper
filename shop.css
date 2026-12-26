@@ -138,17 +138,25 @@
 .trail li:first-child { color: var(--ink); }
 .trail time { font-size: .8rem; }
 .trail span { display: block; font-size: .875rem; }
-.carton { position: relative; width: min(100%, 330px); aspect-ratio: 300 / 250; margin: 0 auto; overflow: hidden; padding-top: 0; }
-.carton svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.carton .shade { fill: rgb(5 10 35 / .2); }
-.carton .lid { transition: transform .5s .25s cubic-bezier(.3, 0, .3, 1); }
-.carton .lid.left { transform-origin: 45px 0; } .carton .lid.right { transform-origin: 255px 0; }
-.carton.open .lid { transform: scaleX(-.28); }
-.carton .tape { transition: opacity .25s; }
-.carton.open .tape { opacity: 0; }
-.inside { position: absolute; inset: 0 14% 44%; }
-.inside img { position: absolute; left: 50%; bottom: 0; width: 52%; height: 100%; object-fit: contain; object-position: bottom; opacity: 0; transform: translate(calc(-50% + var(--x)), 70%); filter: drop-shadow(0 6px 8px rgb(0 0 0 / .4)); }
-.carton.open .inside img { opacity: 1; transform: translate(calc(-50% + var(--x)), 6%); transition: transform .8s calc(.65s + var(--n) * .42s) cubic-bezier(.2, 1.3, .4, 1), opacity .1s calc(.65s + var(--n) * .42s); }
+
+/* 언박싱: 화면 전체가 탁자다 */
+.unbox { position: relative; height: calc(100dvh - var(--tabs) - var(--safe)); padding: 0; margin: 0 auto; overflow: hidden; background: #1c1a18; border-image: conic-gradient(#1c1a18 0 0) fill 0 / 0 / 0 100vw; color: #f6f1ea; }
+.unbox-gl { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.unbox-gl canvas { width: 100%; height: 100%; display: block; transition: opacity .6s; }
+.unbox-back { position: absolute; top: calc(var(--notch) + 6px); left: 6px; }
+.unbox-plate { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 64px 20px 18px; background: linear-gradient(transparent, rgb(16 14 12 / .9) 56px); pointer-events: none; }
+.unbox-plate p { display: grid; min-width: 0; }
+.unbox-plate small { color: inherit; opacity: .78; }
+.unbox-plate b { font: 400 1.5rem/1.3 var(--said); }
+.unbox-plate span { font-family: var(--figure); opacity: .86; }
+.unbox-plate button { pointer-events: auto; flex: none; }
+.unbox-plate .iconbtn { width: 56px; height: 56px; border: 1px solid rgb(246 241 234 / .4); border-radius: 50%; }
+.unbox-plate .btn { border-color: rgb(246 241 234 / .5); background: rgb(28 26 24 / .6); }
+.unbox-plate .btn:only-child { margin: 0 auto; }
+.unbox-step { position: absolute; right: 12px; top: calc(var(--notch) + 10px); min-height: 44px; padding: 0 16px; border: 1px solid; border-radius: var(--r); background: #1c1a18; }
+.unbox-step:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.unbox-flat { position: absolute; inset: 60px 0 100px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 16px; }
+.unbox-flat img { width: 40%; }
 
 /* 오무엘: 세 곳으로 가는 문 */
 .omuel .line { min-height: 104px; }

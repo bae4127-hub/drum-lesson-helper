@@ -1,4 +1,5 @@
 // 저장되는 모든 자료와 돈 규칙. 화면과 오디오는 모른다.
+import { GOODS, goodsOf, isTool } from './play/goods.js';
 import { dayKey, addDays, daysBetween, spell } from './time.js';
 import { defaultRhythm, fullRhythm } from './sequencer.js';
 import { PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
@@ -39,6 +40,8 @@ export const createState = () => ({
   setup: [], // 무대에 놓은 악기: { uid, x, z, h, lean, face }. 몇 개든, 어디든
   trial: null, // 예시 악기를 체험하는 동안: { on, setup(원래 무대) }
   play: null, // 놀이방의 작업대: play/works.js의 save()
+  playAt: null, // 놀이방에 마지막으로 있던 때. 나가고 10분이 지나면 작업대를 비운다
+  shed: { trial: true, tools: [], stock: {}, pick: {} }, // 철물점: 임시로 모두 쓰는 중인가, 산 도구, 남은 재료 { id: 수 }, 갈래마다 고른 도구
   made: [], // 놀이방에서 만든 악기: { id, kind, type, inch, depth, note, data }
   themes: [], // 산 테마
   theme: null, // 쓰는 테마. null이면 기본 테마
@@ -67,6 +70,7 @@ export function restore(raw) {
   out.rhythm = fullRhythm(raw.rhythm);
   out.stage = { ...base.stage, ...raw.stage };
   out.learn = { ...base.learn, ...raw.learn };
+  out.shed = { ...base.shed, ...raw.shed };
   if (!out.lists.length) out.lists = base.lists;
   out.presets = out.presets.map(p => ({ bars: 8, list: 'main', ...p, rhythm: fullRhythm(p.rhythm) }));
   if (!raw.gear && Array.isArray(raw.owned)) adopt(out, raw.owned);
@@ -333,6 +337,15 @@ export function startTrial(state) {
   }
   return true;
 }
+/** 택배가 어떻게 오고 어떻게 열리는지 보려고 도착해 있는 상자 셋을 한 번만 둔다: 심벌 2장, 스네어 2개, 헤드 2개. 통장은 건드리지 않는다. */
+const PARCELS = [[['zildjian-kconst-crash'], ['zildjian-kcustom-ride']], [['evans-uv1', null, 14], ['remo-ambassador', null, 14]], [['ludwig-blackbeauty', 'blacknickel'], ['tama-gmaple', 'mappa']]];
+export function startParcels(state, now = Date.now()) {
+  if (state.parcels) return false;
+  state.parcels = true;
+  if (!state.trial?.on) state.trial = { on: true, setup: structuredClone(state.setup) };
+  for (const [n, list] of PARCELS.entries()) state.orders.push({ id: `demo-${n}-${newId()}`, at: now - (6 * 24 - n) * 3600000, items: list.map(([id, finish = null, size = null]) => ({ id, finish, size, head: null, price: 0 })), fee: 0, total: 0, request: REQUESTS[0], canceledAt: null, openedAt: null, told: false, demo: true });
+  return true;
+}
 /** 예시만 거두고, 무대에서 치웠던 내 악기는 원래 자리로 돌려놓는다. */
 export function endTrial(state) {
   if (!state.trial?.on) return false;
@@ -341,6 +354,7 @@ export function endTrial(state) {
   for (const g of state.gear) if (demo.has(g.head)) g.head = null;
   state.setup = state.setup.filter(x => !demo.has(x.uid));
   for (const x of state.trial.setup) if (gearOf(state, x.uid) && !poseOf(state, x.uid)) state.setup.push(x);
+  state.orders = state.orders.filter(o => !o.demo);
   state.trial = { on: false };
   return true;
 }
@@ -354,6 +368,35 @@ export function fitHead(state, drumUid, headUid) {
   drum.head = headUid;
   return true;
 }
+
+// ── 놀이방과 철물점 ───────────────────────────────────
+export const BENCH_MINUTES = 10;
+export const hasTool = (state, id) => state.shed.trial || goodsOf(id)?.price === 0 || state.shed.tools.includes(id);
+export const stockOf = (state, id) => (state.shed.trial ? Infinity : state.shed.stock[id] ?? 0);
+const addStock = (state, id, n) => { const left = (state.shed.stock[id] ?? 0) + n; if (left > 0) state.shed.stock[id] = left; else delete state.shed.stock[id]; };
+/** 재료 하나를 꺼내거나(-1) 도로 놓는다(1). 임시로 쓰는 동안은 세지 않는다 */
+export function moveStock(state, id, n) { if (state.shed.trial) return true; if (n < 0 && !(state.shed.stock[id] >= -n)) return false; addStock(state, id, n); return true; }
+/** 철물점에서 산다. 도구는 하나면 되고 재료는 n개. 돈이 모자라면 false */
+export function buyGoods(state, id, n = 1, now = Date.now()) {
+  const g = goodsOf(id), tool = isTool(g); if (!g?.price || (tool && state.shed.tools.includes(id))) return false;
+  const count = tool ? 1 : Math.max(1, Math.floor(n)), cost = g.price * count; if (cost > balance(state)) return false;
+  state.ledger.push({ id: `shed:${newId()}`, amount: -cost, note: count > 1 ? `${g.name} ${count}개` : g.name, at: now });
+  if (tool) { state.shed.tools.push(id); state.shed.pick[g.kind] = id; } else addStock(state, id, count);
+  return true;
+}
+const refillBase = state => { for (const g of GOODS) if (g.base && (state.shed.stock[g.id] ?? 0) < g.base) state.shed.stock[g.id] = g.base; };
+/** 임시로 모두 쓰던 것을 끝낸다. 산 것과 허름한 기본 도구와 재료만 남고, 작업대는 그대로 둔다 */
+export function endShedTrial(state) { if (!state.shed.trial) return false; state.shed.trial = false; for (const t of state.play?.things ?? []) delete t.from; refillBase(state); return true; }
+/** 작업대를 비운다. 손대지 않은 재료는 재고로 돌아가고 허름한 재료는 다시 채워진다. 되돌릴 수 있게 전의 모습을 준다 */
+export function clearBench(state) {
+  const old = { play: state.play, stock: { ...state.shed.stock } };
+  if (!state.shed.trial) { for (const t of state.play?.things ?? []) if (t.from && goodsOf(t.from)) addStock(state, t.from, 1); refillBase(state); }
+  state.play = null; return old;
+}
+export function restoreBench(state, old) { state.play = old.play; state.shed.stock = old.stock; }
+/** 놀이방에 들어올 때: 나간 지 10분이 지났으면 비운다. 있는 동안과 나갈 때는 stampBench로 때를 적어 둔다 */
+export function enterBench(state, now = Date.now()) { const gone = state.playAt !== null && now - state.playAt >= BENCH_MINUTES * 60000, wiped = gone && Boolean(state.play); if (gone) clearBench(state); state.playAt = now; return wiped; }
+export const stampBench = (state, now = Date.now()) => { state.playAt = now; };
 
 // ── 쇼핑 ──────────────────────────────────────────────
 /** 결제했지만 아직 상자를 열지 않은 주문 */
@@ -408,7 +451,7 @@ export function openParcel(state, id, now = Date.now()) {
   for (const i of order.items) if (SKINS.some(k => k.id === i.id) && !state.skins.includes(i.id)) state.skins.push(i.id); // 예전에 주문한 앱 색
   return order.items.filter(i => product(i.id)).map(i => {
     const p = product(i.id), h = isDrum(p) && product(i.head), size = h && inches(p), headPaid = h ? i.headPrice ?? h.sizes[size] : 0;
-    const g = { uid: newId(), id: i.id, finish: i.finish ?? null, size: i.size ?? null, at: now, paid: i.price - headPaid, head: null };
+    const g = { uid: newId(), id: i.id, finish: i.finish ?? null, size: i.size ?? null, at: now, paid: i.price - headPaid, head: null, ...(order.demo && { at: null, paid: null, demo: true }) };
     state.gear.push(g);
     if (h) { const mine = { uid: newId(), id: h.id, finish: null, size, at: now, paid: headPaid, head: null }; state.gear.push(mine); g.head = mine.uid; }
     if (!kindOnStage(state, p.kind).length) putOn(state, g.uid);
