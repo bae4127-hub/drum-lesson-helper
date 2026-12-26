@@ -6,7 +6,9 @@ import { Sequencer } from './sequencer.js';
 import { clock, spell } from './time.js';
 import { findItem } from './course.js';
 import { won } from './game.js';
-import { h, icon, toast, sheet, figure } from './ui/dom.js';
+import { h, icon, toast, sheet, figure, swap, softTouch } from './ui/dom.js';
+import { freeze } from './ui/stage.js';
+import { paintTheme } from './themes.js';
 import { unbox } from './ui/shop.js';
 import { createNav } from './ui/nav.js';
 import * as today from './ui/today.js';
@@ -14,9 +16,10 @@ import * as lessons from './ui/lessons.js';
 import * as learn from './ui/learn.js';
 import * as metro from './ui/metro.js';
 import * as drums from './ui/drums.js';
+import * as play from './ui/play.js';
 
-const TABS = [['today', '오늘'], ['metro', '메트로놈'], ['learn', '배우기'], ['drums', '내 드럼']];
-const VIEWS = { today, lessons, learn, metro, drums }; // 레슨 노트는 탭이 아니라 오늘 화면에서 들어간다
+const TABS = [['today', '오늘'], ['metro', '메트로놈'], ['learn', '배우기'], ['drums', '내 드럼'], ['play', '놀이방']];
+const VIEWS = { today, lessons, learn, metro, drums, play }; // 레슨 노트는 탭이 아니라 오늘 화면에서 들어간다
 const IDLE_MS = 10 * 60 * 1000, ANSWER_MS = 60 * 1000, LIVE_EVERY = 15, REST_SECONDS = 30 * 60;
 const $ = id => document.getElementById(id);
 
@@ -61,19 +64,19 @@ const app = {
     app.leave = null;
     app.tab = tab;
     app.page = page;
-    app.render();
+    const from = scrollY;
+    app.render({ shift: y - from });
     scrollTo(0, y);
     $('view').focus({ preventScroll: true });
   },
 
-  render() {
+  render({ shift } = {}) {
     app.live = null;
-    document.documentElement.dataset.skin = app.state.skin;
-    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--hero').trim();
-    $('view').replaceChildren(VIEWS[app.tab].render(app));
+    freeze();
+    paintTheme(app.trying ?? app.state.theme);
+    swap($('view'), VIEWS[app.tab].render(app), shift === undefined ? { ms: 240 } : { shift });
     const at = app.tab === 'lessons' ? 'today' : app.tab;
-    $('tabs').replaceChildren(...TABS.map(([id, name]) =>
-      h('button', { 'aria-current': at === id ? 'page' : null, onclick: () => app.go(id) }, icon(id), h('span', {}, name))));
+    for (const b of $('tabs').children) { if (b.dataset.id === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     drawNowbar();
   },
 
@@ -314,7 +317,7 @@ document.addEventListener('visibilitychange', () => {
     practice.stop({ why: '화면이 꺼지거나 다른 앱으로 넘어가서 멈췄어.' });
     if (saveTimer) app.save();
   } else {
-    if (!practice.running && !document.querySelector('dialog[open]') && (app.tab === 'today' || ['goods', 'item', 'orders', 'order'].includes(app.page?.name))) app.render(); // 날짜나 배송이 바뀌었을 수 있다
+    if (!practice.running && !document.querySelector('dialog[open]') && (app.tab === 'today' || ['shop', 'sale', 'goods', 'brand', 'item', 'cart', 'orders', 'order'].includes(app.page?.name))) app.render(); // 날짜나 배송이 바뀌었을 수 있다
     doorbell();
   }
 });
@@ -331,6 +334,9 @@ function doorbell() {
 }
 setInterval(() => { if (document.visibilityState === 'visible') doorbell(); }, 30 * 1000);
 
+$('tabs').append(...TABS.map(([id, name]) => h('button', { 'data-id': id, onclick: () => app.go(id) }, icon(id === 'play' ? 'playroom' : id), h('span', {}, name))));
+softTouch();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paintTheme(app.trying ?? app.state.theme));
 loadSounds().catch(() => {}); // 실패하면 처음 소리를 낼 때 다시 시도하고 알려 준다
 const recovered = S.recoverLive(app.state);
 if (S.startTrial(app.state) || recovered) app.save();

@@ -85,7 +85,7 @@ export function tunerPage(app) {
         s('circle', { cx: x, cy: y, r: 22 }), s('text', { x, y: y - 2 }, i + 1), s('text', { x, y: y + 11, class: 'hz' }, !hz ? '' : state === 'ok' ? hz.toFixed(0) : state === 'high' ? '풀기' : '조이기'));
     };
     body.replaceChildren(
-      s('svg', { viewBox: '0 0 300 300', class: 'lugs' }, s('image', { href: 'img/dial.webp', width: 300, height: 300 }), order.map(lug)),
+      s('svg', { viewBox: '0 0 300 300', class: 'lugs' }, s('image', { href: 'img/dial.webp', width: 300, height: 300 }), s('circle', { cx: 150, cy: 150, r: 136.5, class: 'hoop' }), order.map(lug)),
       h('p', { class: 'sub' }, '나사 앞 5cm를 번호 순서로'),
       h('div', { class: 'field' }, h('span', {}, '나사 수'), choices('나사 수', [6, 8, 10].map(id => ({ id, name: `${id}개` })), memo.lugs, n => { Object.assign(memo, { lugs: n, hz: [], at: 0 }); draw(); })),
       known.length > 0 && h('button', { class: 'btn quiet', onclick: () => { memo.hz = []; memo.at = 0; big.textContent = '–'; draw(); } }, '다시 재기') || '');

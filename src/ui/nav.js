@@ -1,12 +1,17 @@
 // 휴대폰의 뒤로 가기(안드로이드 버튼, 화면 밀기)가 앱 안에서 한 단계 위로 가게 한다.
 // 처음 화면(오늘, 0) → 다른 탭(1) → 그 안쪽 화면(2 이상). 탭을 아무리 옮겨도 뒤로 한두 번이면 처음 화면으로 돌아온다.
 const INNER = {
+  today: { themes: 2 },
   lessons: { new: 2, lesson: 2, done: 2 },
   metro: { list: 2, train: 2, tuner: 2 },
-  learn: { list: 2, steps: 2, sight: 2, ear: 2, articles: 2, step: 3, group: 3, item: 4, article: 4 },
-  drums: { setup: 2, gear: 2, bank: 2, shop: 2, goods: 3, orders: 3, item: 4, order: 4, cart: 5 },
+  learn: { list: 2, steps: 2, sight: 2, ear: 2, articles: 2, step: 3, group: 3, item: 4, article: 4,
+    write: 2, 'write-how': 3, 'write-list': 3, dictation: 3, 'write-step': 4, 'write-edit': 5 },
+  play: {},
+  drums: { setup: 2, gear: 2, bank: 2, shop: 2, goods: 3, sale: 3, brands: 3, orders: 3, brand: 4, find: 4, item: 4, order: 4, cart: 5 },
 };
-const depthFrom = root => ({ tab, page }) => INNER[tab]?.[page?.name] ?? (tab === root ? 0 : 1);
+/** 그 화면의 깊이. 악기점은 상품에서 상품으로 이어지므로 화면이 제 깊이(deep)를 들고 다닌다. */
+export const depthOf = (tab, page) => page?.deep ?? INNER[tab]?.[page?.name];
+const depthFrom = root => ({ tab, page }) => depthOf(tab, page) ?? (tab === root ? 0 : 1);
 
 export function createNav(show, root) {
   const depth = depthFrom(root);

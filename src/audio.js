@@ -95,6 +95,7 @@ function sample(out, name, t, gain, { rate = 1, len = 0, bright = 0, body = 0, p
   end.connect(out);
   src.start(t);
   if (len) src.stop(t + len);
+  return () => { const at = ctx.currentTime; g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0, at, .028); src.stop(at + .25); }; // 울리는 것을 손으로 잡는다
 }
 
 function tone(out, t, f, type, gain) {
@@ -132,7 +133,7 @@ export function drum(part, t = ctx.currentTime, volume = 0.9, out = master) {
   sample(out, takes[turn[key]], t, (key === 'snare-soft' ? 1 : volume) * (0.95 + Math.random() * 0.08), { rate: 0.995 + Math.random() * 0.01 });
 }
 
-/** 악보의 한 음을 주법과 손에 맞는 녹음으로 친다. force는 세기(0~1.1). */
+/** 악보의 한 음을 주법과 손에 맞는 녹음으로 친다. force는 세기(0~1.1). 울림을 잡는 함수를 돌려준다. */
 export function stroke({ part, art, force = 0.7, hand, len, tone }, t = ctx.currentTime, out = master) {
   const side = hand === 'L' ? 'L' : 'R';
   let key = part, gain = force;
@@ -145,7 +146,22 @@ export function stroke({ part, art, force = 0.7, hand, len, tone }, t = ctx.curr
   else if (part === 'ride' && art === 'bell') key = 'bell';
   const takes = TAKES[key];
   turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
-  sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { ...tone, rate: (tone?.rate ?? 1) * (0.995 + Math.random() * 0.01), len: len && tone?.len ? Math.min(len, tone.len) : len || tone?.len || 0 });
+  return sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { ...tone, rate: (tone?.rate ?? 1) * (0.995 + Math.random() * 0.01), len: len && tone?.len ? Math.min(len, tone.len) : len || tone?.len || 0 });
+}
+
+/** 셈해서 만든 소리(놀이방)를 낸다. 울림을 잡는 함수를 돌려준다. */
+const wrapped = new WeakMap();
+const bufferOf = data => { let b = wrapped.get(data); if (!b) { b = ctx.createBuffer(1, data.length, 44100); b.copyToChannel(data, 0); wrapped.set(data, b); } return b; };
+export function sing(data, gain = 1, { rate = 1, bright = 0 } = {}) {
+  const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(data); src.playbackRate.value = rate; g.gain.value = gain;
+  let end = src.connect(g); if (bright) { const eq = ctx.createBiquadFilter(); eq.type = 'highshelf'; eq.frequency.value = 2600; eq.gain.value = bright; end = end.connect(eq); }
+  end.connect(master); src.start();
+  return () => { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, .03); try { src.stop(t + .25); } catch { /* 이미 끝난 소리 */ } };
+}
+/** 이어지는 소리. 부를 때마다 hold초 동안 level로 울리고 저절로 잦아든다. null이면 끝낸다. */
+export function drone(data) {
+  const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(data); src.loop = true; g.gain.value = 0; src.connect(g).connect(master); src.start();
+  return (level, hold = .15) => { const t = ctx.currentTime; if (level === null) { g.gain.setTargetAtTime(0, t, .05); return src.stop(t + .4); } g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(level * .6, t, .03); g.gain.setTargetAtTime(0, t + hold, .09); };
 }
 
 const LOOKAHEAD = 0.1, TICK_MS = 25;
@@ -182,6 +198,7 @@ export class Runner {
     if (!this.alive) return;
     while (this.queue.length && this.queue[0].time <= ctx.currentTime) {
       const ev = this.queue.shift(); // onEvent가 없어도 반드시 꺼낸다
+      this.last = ev;
       this.onEvent?.(ev);
     }
     requestAnimationFrame(this.#draw);

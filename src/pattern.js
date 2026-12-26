@@ -37,7 +37,7 @@ export function strokes(text, { meter = '4/4', lead = 'R' } = {}) {
       if (!n) throw new Error(`읽을 수 없는 악보: ${word}`);
       const h = n[4] === 'x' ? null : hand(n[4]);
       notes.push({ at, ticks, ...dur, beam, accent: n[1] === '>', roll: n[2] === '~', buzz: n[2] === 'z', grace: [...n[3]].map(g => hand(g.toUpperCase())), hand: h,
-        heads: [{ part: 'snare', art: n[1] ? 'accent' : 'tap', y: PLACE.snare, glyph: dur.base <= 2 ? 'half' : 'head' }] });
+        heads: [{ part: 'snare', art: n[1] ? 'accent' : 'tap', y: PLACE.snare, glyph: { 1: 'whole', 2: 'half' }[dur.base] ?? 'head' }] });
     }
     at += ticks;
   }
@@ -127,7 +127,8 @@ const FORCE = { ghost: 0.2, tap: 0.62, accent: 1, open: 0.8, half: 0.8, bell: 0.
 /** 앞꾸밈음은 본음보다 얼마나 먼저 치는지(초) */
 const EARLY = { 1: [0.03], 2: [0.09, 0.045] };
 
-function finish(score) {
+/** 그릴 음표에서 칠 소리(hits)를 뽑고, 음마다 번호를 붙인다. */
+export function finish(score) {
   const hits = [];
   let start = 0, id = 0;
   for (const bar of score.bars) {
@@ -137,15 +138,18 @@ function finish(score) {
       if (n.rest) continue;
       const at = start + n.at, g = n.grace ?? [];
       g.forEach((hand, i) => hits.push({ at, early: EARLY[g.length][i], part: n.heads[0].part, art: 'ghost', force: 0.26 * loud, hand, note: n.id }));
-      if (n.roll || n.buzz && n.ticks > Q / 2) { // 굴리기: 32분음으로 두 번씩. 긴 버즈: 16분음으로 번갈아
+      const rolled = n.roll || n.buzz && n.ticks > Q / 2;
+      if (rolled) { // 굴리기: 32분음으로 두 번씩. 긴 버즈: 16분음으로 번갈아
         const count = n.roll ? 2 * Math.max(1, Math.round(n.ticks / (Q / 4))) : Math.round(n.ticks / (Q / 4)), step = n.ticks / count; // 잇단음 안에서도 두 번을 고르게
         for (let i = 0; i < count; i++) {
           const other = (n.roll ? Math.floor(i / 2) : i) % 2;
-          hits.push({ at: at + i * step, early: 0, part: 'snare', art: n.buzz ? 'buzz' : i || !n.accent ? 'tap' : 'accent', force: (n.accent && !i ? 1 : 0.5) * loud, hand: other ? flip(n.hand) : n.hand, note: n.id });
+          hits.push({ at: at + i * step, early: 0, part: n.heads[0].part, art: n.buzz ? 'buzz' : i || !n.accent ? 'tap' : 'accent', force: (n.accent && !i ? 1 : 0.5) * loud, hand: other ? flip(n.hand) : n.hand, note: n.id });
         }
-        continue;
       }
-      n.heads.forEach(h => hits.push({ at, early: 0, part: h.part, art: n.buzz ? 'buzz' : h.art, force: (n.buzz ? 0.5 : FORCE[h.art]) * loud, hand: n.hand ?? null, note: n.id }));
+      n.heads.forEach((h, i) => { // 겹친 음에서 굴리는 것은 맨 앞의 북이다
+        const buzz = n.buzz && !i;
+        if (!rolled || i) hits.push({ at, early: 0, part: h.part, art: buzz ? 'buzz' : h.art, force: (buzz ? 0.5 : FORCE[h.art]) * loud, hand: n.hand ?? null, note: n.id });
+      });
     }
     bar.start = start;
     start += bar.ticks;

@@ -2,6 +2,8 @@
 import { h, icon, toast, sheet, choices, stepper, toggle, line, head } from './dom.js';
 import { drawScore } from './score.js';
 import { drumStage, soundOf } from './stage.js';
+import { SEATS, GRIP_LIST, gripOf } from './hands.js';
+import { PART_OF, isDrum, product } from '../gear.js';
 import { ITEMS, STEPS, GROUPS, KINDS, findItem, scoreOf } from '../course.js';
 import { ARTICLES, findArticle } from '../articles.js';
 import { strokes, kit, PatternSequencer, STAFF, snareLine, kitLine } from '../pattern.js';
@@ -9,16 +11,18 @@ import { unlock, now, click, stroke, Runner } from '../audio.js';
 import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 import * as S from '../store.js';
 import { spell } from '../time.js';
+import { WRITE_PAGES, scorePage } from './compose.js';
 
 const memo = { bpm: {}, drums: true, arch: false, lead: 'R', sight: null, ear: null };
 const noSound = () => toast('소리를 켜지 못했어. 인터넷을 확인하고 다시 눌러 줘.');
 const rec = (app, id) => app.state.learn.items[id] ?? {};
 const save = (app, patch) => { Object.assign(app.state.learn, patch); app.save(); };
 
-const PAGES = { list: listPage, group: groupPage, steps: stepsPage, step: stepPage, articles: articlesPage, sight: sightPage, ear: earPage };
+const PAGES = { list: listPage, group: groupPage, steps: stepsPage, step: stepPage, articles: articlesPage, sight: sightPage, ear: earPage, ...WRITE_PAGES };
 
 export function render(app) {
   const { name, id } = app.page ?? {};
+  if (name === 'item' && S.findScore(app.state, id)) return scorePage(app, S.findScore(app.state, id));
   if (name === 'item' && findItem(id)) return itemPage(app, findItem(id));
   if (name === 'article' && findArticle(id)) return articlePage(app, findArticle(id));
   return (PAGES[name] ?? contents)(app, id);
@@ -34,7 +38,7 @@ function contents(app) {
   const { ear, read } = app.state.learn;
   return h('div', { class: 'page learn' }, h('header', { class: 'hero top' }, h('h1', {}, '배우기')),
     h('div', { class: 'lines' }, Object.entries(LISTS).map(([id, name]) => line(name, count(app, ITEMS.filter(x => x.kind === id)), go(app, 'list', id))), line('급수별로 보기', `${STEPS.length}`, go(app, 'steps'))),
-    h('div', { class: 'lines' }, line('악보 읽기', read.length ? `${read.filter(x => x.ok).length} / ${read.length}` : '', go(app, 'sight')), line('귀 훈련', ear.total ? `${ear.right} / ${ear.total}` : '', go(app, 'ear')), line('읽을거리', `${ARTICLES.length}`, go(app, 'articles'))));
+    h('div', { class: 'lines' }, line('악보 읽기', read.length ? `${read.filter(x => x.ok).length} / ${read.length}` : '', go(app, 'sight')), line('귀 훈련', ear.total ? `${ear.right} / ${ear.total}` : '', go(app, 'ear')), line('악보 그리기', '', go(app, 'write')), line('읽을거리', `${ARTICLES.length}`, go(app, 'articles'))));
 }
 const row = (app, x) => { const r = rec(app, x.id); return h('li', {}, line([x.no && h('small', { class: 'no' }, x.no), x.name], r.done ? icon('check', 18) : r.best ? `${r.best} BPM` : '', go(app, 'item', x.id))); };
 const rows = (app, items) => h('ul', { class: 'lines' }, items.map(x => row(app, x)));
@@ -71,6 +75,11 @@ const playNote = (app, drums, clicks = true) => (ev, out) => {
   const { sound, volume } = app.state.rhythm;
   click(out, ev.counting ? 'stick' : sound === 'voice' ? 'stick' : sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
 };
+/** 연습으로 친 만큼 내 북의 헤드가 닳는다. */
+function wear(app, part) {
+  const own = app.state.setup.find(x => PART_OF[product(S.gearOf(app.state, x.uid)?.id)?.kind] === part);
+  if (own && isDrum(product(S.gearOf(app.state, own.uid).id))) S.countHits(app.state, own.uid);
+}
 /** 기록하지 않고 들려준다. 다시 부르면 멈춘다. */
 async function listen(app, score, { bpm, loops = 2, countIn = true, clicks = true, onend }) {
   if (app.practice.running) return toast('연습을 먼저 멈춰 줘.');
@@ -78,39 +87,19 @@ async function listen(app, score, { bpm, loops = 2, countIn = true, clicks = tru
   try { await unlock(); } catch { return noSound(); }
   const end = () => { if (app.player === me) { app.player = null; } runner.stop(); onend?.(); };
   const me = { stop: end };
-  const runner = new Runner(new PatternSequencer(score, { bpm, loops, countIn }, now() + 0.1), { play: playNote(app, () => true, clicks), onEvent: ev => app.live?.note?.(ev), onEnd: end });
+  const runner = me.runner = new Runner(new PatternSequencer(score, { bpm, loops, countIn }, now() + 0.1), { play: playNote(app, () => true, clicks), onEvent: ev => app.live?.note?.(ev), onEnd: end });
   app.player = me;
   return me;
 }
 
-/** 가까이 본 스네어 위에서 두 스틱이 친다. */
-function padStage(skin) {
-  const arms = Object.fromEntries(['L', 'R'].map(hand => {
-    const shade = h('img', { src: 'img/stick.webp', alt: '', class: 'shade', draggable: 'false' }), stick = h('img', { src: 'img/stick.webp', alt: '', draggable: 'false' });
-    return [hand, { shade, stick, el: h('div', { class: `arm ${hand === 'L' ? 'left' : 'right'}` }, shade, stick) }];
-  }));
-  const rest = { L: 7, R: 7 };
-  const pose = up => { return { stick: `rotate(${-up * 0.5}deg) scale(${1 + up / 160})`, shade: `translate(${up * 0.2}%, ${up * 5}%)` }; };
-  const move = (hand, from, peak, to, ms) => {
-    for (const k of ['stick', 'shade']) {
-      const el = arms[hand][k];
-      el.getAnimations().forEach(a => a.cancel());
-      el.animate([pose(from), pose(peak), pose(to)].map(p => ({ transform: p[k] })), { duration: ms, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
-    }
-  };
-  const ring = h('i', { class: 'ring' });
-  const el = h('div', { class: 'padstage', 'aria-hidden': 'true' }, h('img', { src: `img/pad-${skin}.webp`, alt: '', draggable: 'false' }), ring, arms.L.el, arms.R.el);
-  for (const hand of ['L', 'R']) move(hand, 7, 7, 7, 1);
-  return { el, strike(ev) {
-    const hand = ev.hand === 'L' ? 'L' : 'R', high = ev.force >= 0.8 ? 26 : ev.force >= 0.4 ? 12 : 5;
-    move(hand, 0, high, rest[hand], ev.force >= 0.8 ? 320 : 170);
-    ring.animate([{ opacity: Math.min(0.85, ev.force * 0.7), scale: 0.75 }, { opacity: 0, scale: 1.1 }], { duration: 230, easing: 'ease-out' });
-  } };
-}
-/** 내 드럼으로 친다. 아직 없는 자리에는 기본 악기를 놓는다. */
-function kitStage(app) {
-  const { stage, strike } = drumStage(app.state, { full: true, still: true, onhit: (_, part) => unlock().then(() => stroke({ part, art: 'tap', force: 0.9, tone: soundOf(app.state, part) })).catch(noSound) });
-  return { el: h('div', { class: 'kitstage' }, stage), strike: ev => strike(ev.part === 'pedal' ? 'hihat' : ev.part) };
+/** 두 팔이 악보를 연주한다. 루디먼트는 스네어 하나로, 나머지는 내 드럼으로. 아직 없는 자리에는 기본 악기를 놓는다. */
+function playStage(app, { score, flat, lead, source }) {
+  const mark = () => seats.childNodes.forEach(b => b.setAttribute('aria-pressed', String(b.value === stage.seated)));
+  const seats = h('div', { class: 'seats', role: 'group', 'aria-label': '보는 자리' }, SEATS.map(x => h('button', { value: x.id, onclick: () => { stage.seat(x.id); mark(); save(app, { seat: x.id }); } }, x.name)));
+  const stage = drumStage(app.state, { full: true, watch: { score, flat, lead, source, onorbit: mark }, label: '연주하는 두 팔',
+    onhit: (_, part, art) => unlock().then(() => stroke({ part, art, force: 0.9, tone: soundOf(app.state, part) })).catch(noSound) });
+  mark();
+  return { el: h('div', { class: 'handstage' }, stage.stage, seats), draw: stage.draw };
 }
 
 // ── 연습 하나 ─────────────────────────────────────────
@@ -120,12 +109,13 @@ function itemPage(app, item) {
   const goal = task?.goalBpm ?? item.goal;
   memo.bpm[item.id] ??= task?.curBpm ?? task?.startBpm ?? r.best ?? item.start;
   const bpm = () => memo.bpm[item.id];
-  const stage = flat ? padStage(app.state.skin) : kitStage(app), paper = h('div');
-  let score, sheet;
-  const drawPaper = () => { score = scoreOf(item, flat ? memo.lead : 'R'); sheet = drawScore(score, { label: `${item.name} 악보` }); paper.replaceChildren(sheet.el); };
+  const paper = h('div');
+  let score, staff;
+  const drawPaper = () => { score = scoreOf(item, flat ? memo.lead : 'R'); staff = drawScore(score, { label: `${item.name} 악보` }); paper.replaceChildren(staff.el); };
   drawPaper();
 
   const mine = () => practice.running && practice.item?.id === item.id;
+  const stage = playStage(app, { score, flat, lead: flat ? memo.lead : 'R', source: () => (mine() ? practice.runner : app.player?.runner) });
   const big = h('b', { class: 'tempo-now' }), count = h('span', { class: 'count', 'aria-hidden': 'true' });
   const go = h('button', { class: 'btn go', onclick: () => (mine() ? practice.stop() : start()) });
   const hear = h('button', { class: 'btn', onclick: () => {
@@ -139,7 +129,8 @@ function itemPage(app, item) {
     hear.replaceChildren(app.player ? '그만' : '듣기');
     hear.setAttribute('aria-label', app.player ? '그만 듣기' : '들어 보기');
     hear.hidden = mine();
-    if (!mine() && !app.player) { sheet.clear(); count.textContent = ''; }
+    stage.draw();
+    if (!mine() && !app.player) { staff.clear(); count.textContent = ''; }
   }
   const setBpm = v => {
     memo.bpm[item.id] = Math.min(BPM_MAX, Math.max(BPM_MIN, v));
@@ -159,8 +150,8 @@ function itemPage(app, item) {
     tick: () => draw(),
     note(ev) {
       if (ev.kind === 'click') { beats = ev.strong ? 1 : beats + 1; count.textContent = ev.counting ? beats : ''; if (mine()) big.textContent = ev.bpm; return; }
-      stage.strike(ev);
-      sheet.mark(ev.note);
+      staff.mark(ev.note);
+      if (mine()) wear(app, ev.part);
     },
   };
   const order = inGroup(item.kind, item.group), next = order[order.indexOf(item) + 1], total = S.itemSeconds(app.state, item.id);
@@ -168,6 +159,7 @@ function itemPage(app, item) {
     h('div', { class: 'lines' },
       toggle('드럼 소리 내기', memo.drums, on => { memo.drums = on; }),
       toggle('느리게 → 빠르게 → 느리게', memo.arch, on => { memo.arch = on; if (mine()) toast('다음에 시작할 때부터 바뀌어.'); }),
+      h('div', { class: 'field' }, h('span', {}, '스틱 잡는 법'), choices('스틱 잡는 법', GRIP_LIST, gripOf(app.state), grip => { save(app, { grip }); app.render(); })),
       flat && toggle('왼손부터', memo.lead === 'L', on => { memo.lead = on ? 'L' : 'R'; if (mine()) practice.stop({ quiet: true }); else app.render(); })),
     h('dl', { class: 'facts' }, [['영어 이름', item.en], ['급수', item.step && `${item.step}`], ['목표', `${goal} BPM`], item.rsl && ['RSL 시험', `${item.rsl.grade} · ${item.rsl.bpm} BPM`], total > 0 && ['연습한 시간', spell(total)]].filter(x => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     item.src && h('p', { class: 'sub' }, '악보 출처: ', h('a', { href: item.src[1], target: '_blank', rel: 'noopener noreferrer' }, item.src[0])),

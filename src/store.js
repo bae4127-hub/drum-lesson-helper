@@ -2,8 +2,9 @@
 import { dayKey, addDays, daysBetween } from './time.js';
 import { defaultRhythm, fullRhythm } from './sequencer.js';
 import { PAID_MINUTES, PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
-import { product, spotOf, isDrum, inches, LEGACY, headFits, headsFor, priceOf, toneOf } from './gear.js';
-import { shippingFee, trackOf, orderName, REQUESTS } from './shop.js';
+import { product, setMade, spotOf, isDrum, onFloor, inches, LEGACY, headFits, headsFor, toneOf, HEAD_LIFE } from './gear.js';
+import { THEMES, themeOf } from './themes.js';
+import { shippingFee, costOf, trackOf, orderName, REQUESTS } from './shop.js';
 
 export const MIN_SESSION_SECONDS = 10;
 export const TASK_SECONDS = 300;
@@ -31,12 +32,21 @@ export const createState = () => ({
   lists: [{ id: 'main', name: '기본' }],
   listId: 'main',
   stage: { auto: false, now: false }, // 자동 넘김, 마디를 기다리지 않고 바로 바꾸기
-  gear: [], // 소장한 악기: { uid, id, finish, size, at, paid, head(북에 끼운 헤드의 uid) }
+  gear: [], // 소장한 악기: { uid, id, finish, size, at, paid, head(북에 끼운 헤드의 uid), hits(헤드가, 북이면 원래 끼워져 온 헤드가 맞은 횟수) }
+  stick: null, // 손에 쥔 스틱의 uid. 없으면 이름 없는 기본 스틱
   setup: [], // 무대에 놓은 악기: { uid, x, z, h, lean, face }. 몇 개든, 어디든
   trial: null, // 예시 악기를 체험하는 동안: { on, setup(원래 무대) }
-  skins: ['march'], // 앱 색
+  play: null, // 놀이방의 작업대: play/works.js의 save()
+  made: [], // 놀이방에서 만든 악기: { id, kind, type, inch, depth, note, data }
+  themes: [], // 산 테마
+  theme: null, // 쓰는 테마. null이면 기본 테마
+  skins: ['march'], // v6까지의 앱 색. 산 것은 테마 목록에서 계속 쓸 수 있다
   skin: 'march',
-  learn: { step: 1, items: {}, ear: { right: 0, total: 0 }, read: [], exam: [] },
+  learn: { step: 1, items: {}, ear: { right: 0, total: 0 }, read: [], exam: [],
+    seat: 'eyes', grip: 'thumb', // 연주하는 손을 보는 자리와 스틱 잡는 법(ui/hands.js)
+    writing: [], // 악보 쓰는 법에서 끝낸 단계의 id
+    dictation: [] }, // 받아 적기: { at, itemId(만들어 낸 문제는 new:난이도), right, total, tries }
+  scores: [], // 직접 쓴 악보: { id, name, kind, meter, bpm, bars, at }. 마디 적는 법은 notate.js
 });
 
 /** 불러온 자료에 빠진 칸을 채운다. 형식이 다르면 null. 지금은 쓰지 않는 칸(비트, 앨범, 앱 모습 등)도 버리지 않고 그대로 둔다. */
@@ -49,6 +59,7 @@ export function restore(raw) {
     if (Array.isArray(base[key]) !== Array.isArray(raw[key])) return null;
     out[key] = raw[key];
   }
+  setMade(out.made);
   if (raw.currency !== 'won') { out.currency = 'won'; out.ledger = out.ledger.map(e => ({ ...e, amount: e.amount * WON_PER_POINT })); }
   out.settings = { ...base.settings, ...raw.settings };
   out.rhythm = fullRhythm(raw.rhythm);
@@ -194,6 +205,16 @@ export function recordBest(state, itemId, bpm, goal, today = dayKey()) {
   return { better, pay, short: (it.best ?? 0) >= goal && !enough };
 }
 
+/** 직접 쓴 악보. 연습 기록에는 score:id로 남는다. */
+export const findScore = (state, itemId) => state.scores.find(x => `score:${x.id}` === itemId) ?? null;
+export function saveScore(state, score) {
+  const at = state.scores.findIndex(x => x.id === score.id);
+  if (at < 0) state.scores.unshift(score); else state.scores[at] = score;
+}
+export const dropScore = (state, id) => { state.scores = state.scores.filter(x => x.id !== id); };
+/** 이름이 비었을 때 붙일 이름. 이미 있는 번호는 건너뛴다. */
+export function scoreName(state) { let n = state.scores.length + 1; while (state.scores.some(x => x.name === `악보 ${n}`)) n += 1; return `악보 ${n}`; }
+
 // ── 할 일 ─────────────────────────────────────────────
 export function makeTask(fields, lessonId = null) {
   return {
@@ -250,7 +271,7 @@ export const kindOnStage = (state, kind) => state.setup.filter(x => product(gear
 /** 무대에 놓는다. 같은 종류가 이미 있으면 그 옆자리에서 시작한다. */
 export function putOn(state, uid) {
   const p = product(gearOf(state, uid)?.id);
-  if (!p || p.kind === 'head' || poseOf(state, uid)) return null;
+  if (!p || !onFloor(p) || poseOf(state, uid)) return null;
   const pose = { uid, ...spotOf(p, kindOnStage(state, p.kind).length) };
   state.setup.push(pose);
   return pose;
@@ -261,7 +282,33 @@ export function resetSetup(state) { const uids = state.setup.map(x => x.uid); st
 /** 놓인 악기를 치면 나는 소리. 왼쪽에 놓으면 왼쪽에서 들린다. */
 export function toneAt(state, uid) {
   const g = gearOf(state, uid), pose = poseOf(state, uid);
-  return { ...toneOf(product(g.id), headOf(state, g)), pan: Math.max(-.6, Math.min(.6, (pose?.x ?? 0) * .6)) };
+  return { ...toneOf(product(g.id), headOf(state, g), wearOf(state, g)), pan: Math.max(-.6, Math.min(.6, (pose?.x ?? 0) * .6)) };
+}
+
+/** 놀이방에서 만든 것을 소장품으로 넣는다. */
+export function keepMade(state, made) {
+  const id = newId(); state.made.push({ id, ...made }); setMade(state.made);
+  const g = { uid: newId(), id: `made:${id}`, finish: null, size: null, at: Date.now(), paid: 0, head: null }; state.gear.push(g); return g;
+}
+
+// ── 헤드 닳기와 스틱 ──────────────────────────────────
+/** 이 북에 지금 끼워진 헤드의 기록이 적히는 곳. 갈아 끼우면 헤드마다 따로 남는다. */
+const filmOf = (state, g) => gearOf(state, g.head) ?? g;
+/** 얼마나 닳았나: 0(새것)~1(다 찢어짐) */
+export const wearOf = (state, g) => Math.min(1, (filmOf(state, g).hits ?? 0) / HEAD_LIFE);
+/** 눈에 보이는 닳은 정도. 칠 때마다 그림을 다시 만들지 않게 스물다섯 단계로 나눈다. */
+export const wornLook = (state, g) => { const w = wearOf(state, g); return w >= 1 ? 1 : Math.floor(w * 25) / 25; };
+export function countHits(state, uid, n = 1) {
+  const g = gearOf(state, uid);
+  if (!g || !(isDrum(product(g.id)))) return;
+  const film = filmOf(state, g);
+  film.hits = (film.hits ?? 0) + n;
+}
+export const stickOf = state => product(gearOf(state, state.stick)?.id);
+export function holdStick(state, uid) {
+  if (uid && product(gearOf(state, uid)?.id)?.kind !== 'stick') return false;
+  state.stick = uid;
+  return true;
 }
 
 // ── 예시 악기 체험 ────────────────────────────────────
@@ -277,7 +324,7 @@ export function startTrial(state) {
   for (const [id, finish = null, size = null] of SAMPLES) {
     const g = { uid: newId(), id, finish, size, at: null, paid: null, head: null, demo: true }, { kind } = product(id);
     state.gear.push(g);
-    if (kind !== 'head' && !kindOnStage(state, kind).length) putOn(state, g.uid);
+    if (!kindOnStage(state, kind).length) putOn(state, g.uid);
   }
   return true;
 }
@@ -319,15 +366,15 @@ export function addToCart(state, line) {
 }
 export const dropFromCart = (state, line) => { state.cart = state.cart.filter(x => !same(x, line)); };
 /** 담은 것과 값 */
-export function bill(lines) {
-  const items = lines.filter(x => product(x.id)).map(x => ({ ...x, price: priceOf(x) }));
+export function bill(lines, now = Date.now()) {
+  const items = lines.filter(x => product(x.id)).map(({ id, finish, size, head }) => { const c = costOf({ id, finish, size, head }, now); return { id, finish, size, head, price: c.price, was: c.was, headPrice: c.headPrice }; });
   const sum = items.reduce((n, x) => n + x.price, 0), fee = shippingFee(sum);
   return { items, sum, fee, total: sum + fee };
 }
 
 /** 결제하면 돈이 바로 나가고, 물건은 택배로 온다. */
 export function placeOrder(state, lines, request = REQUESTS[0], now = Date.now()) {
-  const { items, fee, total } = bill(lines);
+  const { items, fee, total } = bill(lines, now);
   if (!items.length || balance(state) < total) return null;
   const order = { id: newId(), at: now, items, fee, total, request, canceledAt: null, openedAt: null, told: false };
   state.orders.push(order);
@@ -355,17 +402,27 @@ export function openParcel(state, id, now = Date.now()) {
   order.openedAt = now;
   for (const i of order.items) if (SKINS.some(k => k.id === i.id) && !state.skins.includes(i.id)) state.skins.push(i.id); // 예전에 주문한 앱 색
   return order.items.filter(i => product(i.id)).map(i => {
-    const p = product(i.id), h = isDrum(p) && product(i.head), size = h && inches(p), headPaid = h ? h.sizes[size] : 0;
+    const p = product(i.id), h = isDrum(p) && product(i.head), size = h && inches(p), headPaid = h ? i.headPrice ?? h.sizes[size] : 0;
     const g = { uid: newId(), id: i.id, finish: i.finish ?? null, size: i.size ?? null, at: now, paid: i.price - headPaid, head: null };
     state.gear.push(g);
     if (h) { const mine = { uid: newId(), id: h.id, finish: null, size, at: now, paid: headPaid, head: null }; state.gear.push(mine); g.head = mine.uid; }
-    if (p.kind !== 'head' && !kindOnStage(state, p.kind).length) putOn(state, g.uid);
+    if (!kindOnStage(state, p.kind).length) putOn(state, g.uid);
+    if (p.kind === 'stick' && !state.stick) state.stick = g.uid;
     return g;
   });
 }
 
-export function wearSkin(state, id) {
-  if (!state.skins.includes(id)) return false;
-  state.skin = id;
+// ── 테마 ──────────────────────────────────────────────
+export const hasTheme = (state, id) => { const t = themeOf(id); return !t.price && !t.old || state.themes.includes(t.id) || Boolean(t.old) && state.skins.includes(t.id); };
+export function buyTheme(state, id, now = Date.now()) {
+  const t = THEMES.find(x => x.id === id);
+  if (!t?.price || hasTheme(state, id) || balance(state) < t.price) return false;
+  post(state, `theme:${id}`, -t.price, `테마: ${t.name}`, now);
+  state.themes.push(id);
+  return true;
+}
+export function wearTheme(state, id) {
+  if (!hasTheme(state, id)) return false;
+  state.theme = id;
   return true;
 }

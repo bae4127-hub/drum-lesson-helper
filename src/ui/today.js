@@ -4,13 +4,15 @@ import { installLine } from './install.js';
 import { parcelLines } from './shop.js';
 import * as S from '../store.js';
 import { matchItem, findItem } from '../course.js';
-import { SKINS } from '../game.js';
+import { themeOf } from '../themes.js';
+import { themesPage } from './themes.js';
 import { clampBpm } from '../sequencer.js';
 import { dayKey, addDays, daysUntil, weekday, spell, fullDate, WEEKDAYS } from '../time.js';
 
 let opened = null; // 펼쳐 둔 할 일
 
 export function render(app) {
+  if (app.page?.name === 'themes') return themesPage(app);
   const { state } = app, today = dayKey(), tasks = S.openTasks(state, today);
   const { seconds, avg } = S.totals(state, today), now = S.daySeconds(state, today);
   const add = title => { state.tasks.push(S.makeTask({ title })); app.save(); app.render(); document.querySelector('.write input')?.focus(); };
@@ -112,7 +114,7 @@ function settings(app) {
     h('label', { class: 'line' }, h('span', { class: 'what' }, '이름'), h('input', { value: set.name, maxlength: 20, oninput: e => change('name', e.target.value.trim()) })),
     pick('레슨 요일', [['', '없음'], ...WEEKDAYS.map((name, id) => [id, `${name}요일`])], set.lessonDay ?? '', v => change('lessonDay', v === '' ? null : Number(v))),
     pick('하루 목표', [...new Set([5, 10, 15, 20, 30, 40, 50, 60, 90, 120, set.goalMinutes])].sort((a, b) => a - b).map(n => [n, `${n}분`]), set.goalMinutes, v => change('goalMinutes', Number(v))),
-    state.skins.length > 1 && h('div', { class: 'line tall' }, h('span', { class: 'what' }, '앱 색'), choices('앱 색', SKINS.filter(x => state.skins.includes(x.id)), state.skin, id => { S.wearSkin(state, id); app.save(); app.render(); })),
+    line('테마', themeOf(state.theme).name, () => { close(); app.go('today', { name: 'themes' }); }),
     todo.length > 0 && line('할 일 인쇄', '', () => printNotes(todo)),
     state.sessions.length > 0 && line('연습 기록 복사', '', () => copyRecord(state)),
     line('백업 저장', '', () => backup(state)),
@@ -134,7 +136,7 @@ async function copyRecord(state) {
   catch { toast('복사하지 못했어.'); }
 }
 export const recordText = state => [...state.sessions].sort((a, b) => a.startedAt - b.startedAt).map(s => {
-  const name = findItem(s.itemId)?.name ?? state.tasks.find(t => t.id === s.taskId)?.title ?? '자유 연습';
+  const name = (findItem(s.itemId) ?? S.findScore(state, s.itemId))?.name ?? state.tasks.find(t => t.id === s.taskId)?.title ?? '자유 연습';
   return [s.day, name, spell(s.seconds), s.startBpm === s.endBpm ? `${s.endBpm} BPM` : `${s.startBpm} → ${s.endBpm} BPM`].join(' | ');
 }).join('\n');
 

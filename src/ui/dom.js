@@ -19,11 +19,15 @@ const ICONS = {
   today: 'M5 7h14M5 12h14M5 17h8',
   metro: 'M9 3h6l4 18H5zM6 16h12M12 16l5-9',
   learn: 'M12 6.5C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500V20',
+  play: 'M8 5l11 7-11 7z',
+  playroom: 'M4 6h9l3 3h4M4 6v5h7M8 11v10M11 11v10M8 21h3',
+  ask: 'M9 9.500a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 18h.01', turn: 'M4 12a8 4 0 1 0 8-4M9 5l3 3-3 3', tilt: 'M6 16a7 7 0 0 1 12 0M6 16l-1-4M6 16l4-1M18 16l1-4M18 16l-4-1',
   drums: 'M4 10c0-2 3.6-3.5 8-3.5s8 1.5 8 3.5-3.6 3.5-8 3.5S4 12 4 10zM4 10v7c0 2 3.6 3.5 8 3.5s8-1.500 8-3.5v-7M3 3l7 5M21 3l-7 5',
-  play: 'M8 5l11 7-11 7z', stop: 'M7 7h10v10H7z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
+  stop: 'M7 7h10v10H7z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   more: 'M5.500 12h.01M12 12h.01M18.500 12h.01', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6',
   cart: 'M3 4h2.500l2.200 11h10.300l2-8H6.500M9.500 19.500h.01M16.500 19.500h.01', truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 18.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM17.500 18.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z',
-  box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9M8 6l8 4', next: 'M9 5l7 7-7 7', phone: 'M8 3h8v18H8zM11 18h2', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', back: 'M15 5l-7 7 7 7',
+  box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9M8 6l8 4', next: 'M9 5l7 7-7 7', phone: 'M8 3h8v18H8zM11 18h2', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', back: 'M15 5l-7 7 7 7', up: 'M5 15l7-7 7 7', find: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.300 15.300L20 20',
+  undo: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3', redo: 'M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3', pen: 'M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3', erase: 'M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5', plus: 'M12 5v14M5 12h14',
 };
 export const icon = (name, size = 24) =>
   s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: name === 'play' || name === 'stop' ? 'icon solid' : 'icon', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
@@ -39,6 +43,36 @@ export function toast(text, action) {
   toastTimer = setTimeout(() => el.classList.remove('on'), action ? 6000 : 3500);
 }
 
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SLOW = 'cubic-bezier(.4, 0, .3, 1)';
+/** 화면을 바꾼다. 앞 화면이 서서히 사라지며 새 화면이 드러난다. 두 화면의 같은 부분은 깜박이지 않는다(plus-lighter).
+    shift는 새 화면에서 스크롤이 달라진 만큼, 사라지는 화면을 제자리에 붙들어 둔다. */
+export function swap(box, next, { ms = 340, shift = 0 } = {}) {
+  const old = box.firstElementChild;
+  if (old === next) return; // 보관함처럼 한 화면 안에서 이어지는 움직임
+  for (const el of box.querySelectorAll(':scope > .leaving')) el.remove();
+  if (!old || calm()) return box.replaceChildren(next);
+  old.classList.add('leaving');
+  old.inert = true;
+  old.style.top = `${shift}px`;
+  for (const el of [old, ...old.querySelectorAll('[id]')]) el.removeAttribute('id');
+  box.prepend(next);
+  const time = { duration: ms, easing: SLOW };
+  next.classList.add('coming');
+  next.animate([{ opacity: 0 }, { opacity: 1 }], time).finished.catch(() => {}).then(() => next.classList.remove('coming'));
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { ...time, fill: 'forwards' }).finished.catch(() => {}).then(() => old.remove());
+}
+
+/** 누른 자리에 옅은 빛이 남았다가 서서히 사라진다. 악기, 다이얼, 악보처럼 바로 반응해야 하는 곳은 뺀다. */
+export function softTouch() {
+  addEventListener('pointerdown', e => {
+    const el = e.target.closest?.('button, a, label.line, summary');
+    if (!el || el.disabled || calm() || el.closest('.gl, .wheel, .bars, [data-instant]')) return;
+    const glow = a => `inset 0 0 0 100vmax color-mix(in srgb, currentColor ${a}%, transparent)`;
+    el.animate([{ boxShadow: glow(0) }, { boxShadow: glow(13), offset: .16 }, { boxShadow: glow(0) }], { duration: 720, easing: 'ease-out' });
+  }, { passive: true });
+}
+
 /** 아래에서 올라오는 창. build(close)가 내용을 만든다. */
 export function sheet(title, build, { onclose, dismiss = true } = {}) {
   const box = h('dialog', { class: 'sheet', 'aria-label': title });
@@ -49,6 +83,15 @@ export function sheet(title, build, { onclose, dismiss = true } = {}) {
     closed = true;
     const t = document.getElementById('toast');
     if (box.contains(t)) document.body.append(t);
+    if (!calm() && box.firstChild) { // 창은 바로 닫고, 보이던 모습만 남겨 서서히 내려 보낸다
+      const ghost = h('div', { class: `${box.className} ghost`, 'aria-hidden': 'true' }), y = box.scrollTop;
+      ghost.inert = true;
+      ghost.append(...box.childNodes);
+      for (const el of ghost.querySelectorAll('[id]')) el.removeAttribute('id');
+      document.body.append(ghost);
+      ghost.scrollTop = y;
+      ghost.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 28px' }], { duration: 300, easing: SLOW, fill: 'forwards' }).finished.catch(() => {}).then(() => ghost.remove());
+    }
     box.remove();
     onclose?.();
   };

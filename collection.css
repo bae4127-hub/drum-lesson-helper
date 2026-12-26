@@ -1,0 +1,47 @@
+/* 내 드럼의 보관함. 방은 늘 저녁이라 어둡다: 그 위의 글자는 --lit */
+.room { gap: 0; padding-bottom: 0; --lit: color-mix(in oklab, var(--beat) 14%, white); height: calc(100dvh - var(--tabs) - var(--safe)); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.room .stagebox { margin-top: 0; height: auto; min-height: 0; }
+.room .hero.top { gap: 0; }
+.room-tools { display: flex; margin-right: -12px; }
+.room-tools button { min-width: 44px; min-height: 46px; padding: 0 9px; border: 0; background: none; color: inherit; font-size: .92rem; font-weight: 600; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.room-tools .dot { margin: 0; }
+.room-gl { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; overflow: hidden; background: color-mix(in oklab, var(--hero) 8%, #121110); }
+.holding .room-gl { touch-action: none; }
+.room-gl canvas { transition: opacity .45s; }
+.room-pads { position: absolute; inset: 0; }
+.room-pad { position: absolute; inset: 0 auto auto 0; padding: 0; border: 0; border-radius: 10px; background: none; }
+.room-pad.disc { border-radius: 50%; }
+.far .room-pad, .room-pad.far { width: 1px !important; height: 1px !important; transform: none !important; clip-path: inset(50%); }
+.room-pad:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.room :is(.room-names, .room-foot, .room-plate, .room-none) { color: var(--lit); }
+
+/* 이름줄: 왼쪽과 오른쪽에 무엇이 있는지. 걷는 만큼 함께 흐른다 */
+.room-names { position: absolute; inset: auto 0 0; height: 76px; pointer-events: none; background: linear-gradient(transparent, rgb(8 7 6 / .88)); transition: opacity .3s; }
+.room-names button { position: absolute; left: 50%; bottom: 4px; min-width: 60px; min-height: 48px; padding: 0 8px; border: 0; background: none; color: inherit; font-size: .95rem; font-weight: 500; white-space: nowrap; pointer-events: auto; transition: none; }
+.room-names [aria-current] { font-weight: 700; }
+.holding .room-names, .room:not(.holding) .room-held { opacity: 0; visibility: hidden; }
+
+/* 손에 든 악기 */
+.room-held { position: absolute; inset: auto 0 0; padding-top: 44px; display: grid; justify-items: center; pointer-events: none; background: linear-gradient(transparent, rgb(8 7 6 / .94) 56px); transition: opacity .4s, visibility .4s; }
+.room-held > * { pointer-events: auto; }
+.room-plate { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: 8px; min-width: 200px; max-width: 100%; min-height: 64px; padding: 8px 24px 14px; border: 0; background: none; position: relative; }
+.room-plate small { grid-column: 1 / -1; color: inherit; opacity: .78; font-size: .8rem; }
+.room-plate b { font-weight: 700; font-size: 1.08rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-plate span { font-family: var(--figure); font-size: .98rem; white-space: nowrap; }
+.room-plate .icon { grid-column: 1 / -1; grid-row: 1; justify-self: center; margin-bottom: 2px; opacity: .8; }
+.room-foot { display: flex; }
+.room-foot:empty { display: none; }
+.room-foot button { min-width: 74px; min-height: 48px; border: 0; background: none; color: inherit; opacity: .66; font-weight: 600; touch-action: none; user-select: none; -webkit-user-select: none; transition: opacity .15s; border-bottom: 1px solid color-mix(in oklab, var(--lit) 30%, transparent); }
+.room-foot [aria-pressed=true] { opacity: 1; border-bottom: 2px solid var(--beat); }
+
+.room-none { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: 12px; padding: 60px 20px 26px; background: linear-gradient(transparent, rgb(0 0 0 / .72) 55%); }
+.room-none .btn { color: inherit; border-color: color-mix(in oklab, var(--lit) 45%, transparent); }
+.room-trial { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.room-trial .btn { margin-right: -18px; min-height: 46px; }
+
+/* 3D가 없을 때 */
+.room.flat { height: auto; overflow: visible; gap: 20px; padding-bottom: calc(var(--tabs) + var(--safe) + 24px); }
+.room.flat .stagebox { background: none; margin: 0; overflow: visible; }
+.plain { display: grid; gap: 18px; }
+.plain .display { margin: 0 -20px; border: 0; }
+.plain.stack { padding-top: 24px; }

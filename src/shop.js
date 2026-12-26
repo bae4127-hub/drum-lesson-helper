@@ -1,5 +1,5 @@
 // 쇼핑몰의 상품과 택배 규칙. 배송은 주문한 시각에서 계산하므로 앱을 꺼 두어도 진행된다.
-import { product, isBulky } from './gear.js';
+import { PRODUCTS, product, isBulky, inches, listPrice } from './gear.js';
 import { SKINS } from './game.js';
 import { dayKey, addDays, weekday, WEEKDAYS } from './time.js';
 
@@ -12,6 +12,41 @@ export const shippingFee = sum => (sum === 0 || sum >= FREE_SHIPPING ? 0 : SHIPP
 /** v5까지의 주문에는 지금은 없는 상품이 있을 수 있다. */
 const nameOf = id => { const p = product(id); return p ? `${p.brand} ${p.name}` : `앱 색 ${SKINS.find(k => k.id === id)?.name ?? ''}`.trim(); };
 export const orderName = order => `${nameOf(order.items[0].id)}${order.items.length > 1 ? ` 외 ${order.items.length - 1}개` : ''}`;
+
+// ── 이번 주 할인 ──────────────────────────────────────
+// 월요일마다 바뀐다. 날짜로 정해지므로 같은 주에는 언제 열어도 같고, 지난주에 할인한 것은 이번 주에 나오지 않는다.
+const CUTS = [30, 25, 20, 20, 15, 15, 10, 10, 5, 5];
+export const mondayOf = day => addDays(day, -((weekday(day) + 6) % 7));
+const mixed = (week, id) => pick({ id: `${week}/${id}` }, 'sale', 2 ** 31);
+function drawn(week, skip = new Set()) {
+  const out = [], kinds = {};
+  for (const p of PRODUCTS.map(p => [mixed(week, p.id), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])) {
+    if (skip.has(p.id) || (kinds[p.kind] ?? 0) >= 2) continue;
+    kinds[p.kind] = (kinds[p.kind] ?? 0) + 1;
+    out.push(p.id);
+    if (out.length === CUTS.length) break;
+  }
+  return out;
+}
+const FIRST = '2026-12-21'; // 첫 할인을 한 주. 여기서부터 한 주씩 이어 뽑는다
+let week = null, cuts = new Map();
+/** 이번 주에 할인하는 상품: Map(상품 → 할인율 %). 할인율이 큰 것부터 */
+export function saleOf(now = Date.now()) {
+  const w = mondayOf(dayKey(now));
+  if (w !== week) {
+    let ids = [];
+    for (let at = w < FIRST ? w : FIRST; at <= w; at = addDays(at, 7)) ids = drawn(at, new Set(ids));
+    week = w; cuts = new Map(ids.map((id, i) => [id, CUTS[i]]));
+  }
+  return cuts;
+}
+const cutPrice = (price, percent = 0) => Math.round(price * (100 - percent) / 100 / 100) * 100;
+/** 한 줄의 값. 북에 함께 끼우는 헤드도 따로 할인된다. was는 할인하기 전 값 */
+export function costOf(line, now = Date.now()) {
+  const sale = saleOf(now), p = product(line.id), h = product(line.head), size = h && inches(p);
+  const own = listPrice(line), film = h?.sizes?.[size] ?? 0, headPrice = film && (sale.has(h.id) ? cutPrice(film, sale.get(h.id)) : film);
+  return { price: (sale.has(p.id) ? cutPrice(own, sale.get(p.id)) : own) + headPrice, was: own + film, headPrice, off: sale.get(p.id) ?? 0 };
+}
 
 // ── 택배 ──────────────────────────────────────────────
 const MIN = 60000;

@@ -1,0 +1,14 @@
+/* 놀이방. 방 안의 모습은 보관함(.room)과 같다 */
+.play-gl { position: absolute; inset: 0; touch-action: none; overflow: hidden; background: #0d0c0b; user-select: none; -webkit-user-select: none; }
+.play .hero.top { justify-content: space-between; }
+.play .hero.top .iconbtn { margin-right: -12px; }
+.play-names, .play-hand { position: absolute; inset: auto 0 0; min-height: 64px; display: flex; justify-content: center; align-items: center; color: var(--lit); background: linear-gradient(transparent, rgb(8 7 6 / .82)); pointer-events: none; transition: opacity .25s, visibility .25s; }
+.play-names button { min-width: 72px; min-height: 48px; border: 0; background: none; color: inherit; font-size: .95rem; font-weight: 500; opacity: .8; pointer-events: auto; }
+.play-names [aria-current] { font-weight: 700; opacity: 1; }
+.busy-hand .play-names, .play:not(.busy-hand) .play-hand { opacity: 0; visibility: hidden; }
+.play-hand { gap: 6px; font-size: .95rem; font-weight: 600; }
+.play-hand button { min-height: 48px; padding: 0 14px; border: 0; background: none; color: inherit; opacity: .8; font-weight: 500; pointer-events: auto; }
+.play-turn { width: 100%; height: 76px; display: grid; place-items: center; pointer-events: auto; touch-action: none; border-top: 1px solid color-mix(in oklab, var(--lit) 22%, transparent); }
+.play-facts { display: grid; gap: 14px; }
+.play-facts p { margin: 0; line-height: 1.7; }
+@media (max-width: 340px) { #tabs button { font-size: .7rem; } }

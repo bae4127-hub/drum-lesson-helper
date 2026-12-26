@@ -27,7 +27,7 @@ function mainPage(app) {
   // 드럼 헤드를 돌려서 빠르기를 바꾼다
   const head = s('circle', { cx: 150, cy: 150, r: 118, class: 'head' }), mark = s('path', { d: 'M150 34l9 17h-18z', class: 'mark' });
   const dial = s('svg', { viewBox: '0 0 300 300', class: 'dial', role: 'slider', tabindex: 0, 'aria-label': '빠르기', 'aria-valuemin': BPM_MIN, 'aria-valuemax': BPM_MAX },
-    s('circle', { cx: 150, cy: 150, r: 138, class: 'under' }), s('image', { href: 'img/dial.webp', width: 300, height: 300 }), head, mark);
+    s('circle', { cx: 150, cy: 150, r: 138, class: 'under' }), s('image', { href: 'img/dial.webp', width: 300, height: 300 }), s('circle', { cx: 150, cy: 150, r: 136.5, class: 'hoop' }), head, mark);
   const drawBpm = () => {
     screen.drawBpm();
     mark.setAttribute('transform', `rotate(${r().bpm * DEG_PER_BPM} 150 150)`);
