@@ -1,12 +1,11 @@
 // 저장되는 모든 자료와 돈 규칙. 화면과 오디오는 모른다.
-import { dayKey, addDays, daysBetween } from './time.js';
+import { dayKey, addDays, daysBetween, spell } from './time.js';
 import { defaultRhythm, fullRhythm } from './sequencer.js';
-import { PAID_MINUTES, PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
+import { PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
 import { product, setMade, spotOf, isDrum, onFloor, inches, LEGACY, headFits, headsFor, toneOf, HEAD_LIFE } from './gear.js';
 import { THEMES, themeOf } from './themes.js';
 import { shippingFee, costOf, trackOf, orderName, REQUESTS } from './shop.js';
 
-export const MIN_SESSION_SECONDS = 10;
 export const TASK_SECONDS = 300;
 
 let seq = 0;
@@ -27,6 +26,9 @@ export const createState = () => ({
   cart: [], // { id, finish, size, head(함께 끼워 올 헤드) }
   orders: [], // 주문: { id, at, items: [{ id, finish, size, head, price }], fee, total, request, canceledAt, openedAt, told }
   live: null,
+  pending: [], // 정산하기 전의 연습: { id, taskId, itemId, startedAt, seconds, startBpm, endBpm }
+  draft: null, // 정산하다 만 글: { memo, feel, learned }
+  diary: [], // 정산할 때 쓴 글: { id, at, day, seconds, memo, feel, learned }
   rhythm: defaultRhythm(),
   presets: [], // 재생목록의 곡: { id, name, rhythm, bars, list }
   lists: [{ id: 'main', name: '기본' }],
@@ -104,7 +106,7 @@ export const daySeconds = (state, day) =>
   state.sessions.reduce((sum, s) => (s.day === day ? sum + s.seconds : sum), 0);
 
 export const taskSeconds = (state, taskId, day) =>
-  state.sessions.reduce((sum, s) => (s.taskId === taskId && (!day || s.day === day) ? sum + s.seconds : sum), 0);
+  [...state.sessions, ...state.pending.map(run => ({ ...run, day: dayKey(run.startedAt) }))].reduce((sum, s) => (s.taskId === taskId && (!day || s.day === day) ? sum + s.seconds : sum), 0);
 
 /** 지금까지의 모든 연습. avg는 처음 연습한 날부터 오늘까지, 쉰 날도 넣은 하루 평균이다. */
 export function totals(state, today) {
@@ -113,42 +115,45 @@ export function totals(state, today) {
   return { seconds, avg: seconds / daysBetween(first, today), days: new Set(state.sessions.map(s => s.day)).size };
 }
 
-/** 지금 하는 연습으로 번 돈. 끝내기 전에 화면에 보여 준다. */
-export function earning(state, startedAt, seconds) {
-  const day = dayKey(startedAt), done = daySeconds(state, day);
-  return payFor(day, done + Math.floor(seconds)) - payFor(day, done);
+/** 멈출 때마다 쌓아 두기만 한다. 기록과 돈은 정산할 때 한 번에. 같은 날 이어서 한 같은 연습은 한 줄로 모은다. */
+export function addRun(state, run) {
+  if (!(run.seconds > 0)) return false;
+  const { id, taskId = null, itemId = null, startedAt, seconds, startBpm, endBpm } = run, last = state.pending.at(-1);
+  if (last && last.taskId === taskId && last.itemId === itemId && dayKey(last.startedAt) === dayKey(startedAt)) Object.assign(last, { seconds: last.seconds + seconds, endBpm });
+  else state.pending.push({ id, taskId, itemId, startedAt, seconds, startBpm, endBpm });
+  const task = state.tasks.find(t => t.id === taskId);
+  if (task) task.curBpm = endBpm;
+  return true;
 }
+/** 타이머에 쌓인 시간 */
+export const pendingSeconds = state => state.pending.reduce((n, r) => n + r.seconds, 0);
 
-export function finishPractice(state, run, rng = Math.random) {
-  const seconds = Math.floor(run.seconds);
-  if (seconds < MIN_SESSION_SECONDS || state.sessions.some(s => s.id === run.id)) return null;
-
-  const day = dayKey(run.startedAt);
-  const pay = earning(state, run.startedAt, seconds);
-  state.sessions.push({
-    id: run.id, day, startedAt: run.startedAt, seconds,
-    taskId: run.taskId ?? null, itemId: run.itemId ?? null, startBpm: run.startBpm, endBpm: run.endBpm,
-  });
-
-  const task = state.tasks.find(t => t.id === run.taskId);
-  if (task) task.curBpm = run.endBpm;
-
-  const wage = post(state, `practice:${run.id}`, pay, `연습 일당${task ? `: ${task.title}` : ''}`);
-
+/** 정산: 쌓인 연습을 기록으로 옮기고, 시급만큼 주고, 함께 쓴 글을 남기고, 타이머를 비운다. */
+export function settle(state, words = {}, rng = Math.random, now = Date.now()) {
+  const runs = state.pending.map(r => ({ ...r, seconds: Math.floor(r.seconds) })), total = Math.floor(pendingSeconds(state));
+  if (total < 1) return null;
+  runs.at(-1).seconds += total - runs.reduce((n, r) => n + r.seconds, 0); // 1초가 안 되는 나머지도 버리지 않는다
+  for (const r of runs) if (r.seconds > 0 && !state.sessions.some(s => s.id === r.id)) state.sessions.push({ ...r, day: dayKey(r.startedAt) });
+  state.pending = []; state.draft = null;
+  const id = newId(), day = dayKey(now), wage = post(state, `settle:${id}`, payFor(total), `연습 ${spell(total)}`, now);
   let surprise = 0;
   const boxId = `box:${day}`;
-  if (seconds >= TASK_SECONDS && !state.ledger.some(e => e.id === boxId) && rng() < 1 / 7) {
-    surprise = post(state, boxId, (1 + Math.floor(rng() ** 2 * 10)) * 10000, '깜짝 상자');
+  if (total >= TASK_SECONDS && !state.ledger.some(e => e.id === boxId) && rng() < 1 / 7) {
+    surprise = post(state, boxId, (1 + Math.floor(rng() ** 2 * 10)) * 10000, '깜짝 상자', now);
   }
-  const today = daySeconds(state, day);
-  return { seconds, day, wage, surprise, today: payFor(day, today), capped: today >= PAID_MINUTES * 60 };
+  const text = Object.fromEntries(WORDS.map(([k]) => [k, (words[k] ?? '').trim()]));
+  if (Object.values(text).some(Boolean)) state.diary.push({ id, at: now, day, seconds: total, ...text });
+  return { seconds: total, wage, surprise };
 }
+/** 정산할 때 쓰는 칸 */
+export const WORDS = [['memo', '연습 메모'], ['feel', '느낀 점'], ['learned', '배운 점']];
+export const dropDiary = (state, id) => { state.diary = state.diary.filter(x => x.id !== id); };
 
-/** 앱이 갑자기 꺼졌을 때 남아 있던 연습을 기록으로 옮긴다. */
+/** 앱이 갑자기 꺼졌을 때 남아 있던 연습을 타이머로 옮긴다. */
 export function recoverLive(state) {
   const live = state.live;
   state.live = null;
-  return live ? finishPractice(state, live, () => 1) : null;
+  return live && !state.pending.some(r => r.id === live.id) && !state.sessions.some(s => s.id === live.id) ? addRun(state, live) : false;
 }
 
 /** 쉬어도 돈은 깎지 않는다. 오늘 아직 안 했으면 어제까지 이어진 날을 센다. */
@@ -192,7 +197,7 @@ export function removeList(state, id) {
 }
 
 // ── 배우기 ────────────────────────────────────────────
-export const itemSeconds = (state, itemId) => state.sessions.reduce((sum, s) => (s.itemId === itemId ? sum + s.seconds : sum), 0);
+export const itemSeconds = (state, itemId) => [...state.sessions, ...state.pending].reduce((sum, s) => (s.itemId === itemId ? sum + s.seconds : sum), 0);
 
 /** 틀리지 않고 친 빠르기를 남긴다. 5분 넘게 연습한 것이 목표에 닿으면 한 번만 돈을 준다. */
 export function recordBest(state, itemId, bpm, goal, today = dayKey()) {

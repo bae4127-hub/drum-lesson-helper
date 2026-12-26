@@ -225,7 +225,7 @@ export function scorePage(app, x) {
     if (!mine() && !app.player) { paper.clear(); four.textContent = ''; }
   }
   function run() {
-    if (practice.running) practice.stop({ quiet: true });
+    if (practice.running) practice.stop();
     let seq = null;
     const from = memo.bpm[x.id], arch = memo.arch ? { top: from + 20, step: 5, every: Math.max(1, Math.round(4 / order.length)) } : null;
     // 목표가 없는 악보라 목표 상금은 없다(goal: Infinity). 연습 시간은 똑같이 센다
@@ -235,10 +235,11 @@ export function scorePage(app, x) {
   const more = () => sheet(x.name, close => [
     h('div', { class: 'lines' }, toggle('드럼 소리 내기', memo.drums, on => { memo.drums = on; }), toggle('느리게 → 빠르게 → 느리게', memo.arch, on => { memo.arch = on; if (mine()) toast('다음에 시작할 때부터 바뀌어.'); })),
     best && h('p', { class: 'sub' }, `최고 ${best} BPM`), S.itemSeconds(app.state, id) > 0 && h('p', { class: 'sub' }, `연습한 시간 ${spell(S.itemSeconds(app.state, id))}`),
-    h('button', { class: 'btn danger', onclick: () => { close(); ask(x.name, '이 악보를 지울까? 연습한 기록은 남아.', '지우기', () => { if (mine()) practice.stop({ quiet: true }); S.dropScore(app.state, x.id); app.save(); app.back(); }); } }, '악보 지우기')]);
+    h('button', { class: 'btn danger', onclick: () => { close(); ask(x.name, '이 악보를 지울까? 연습한 기록은 남아.', '지우기', () => { if (mine()) practice.stop(); S.dropScore(app.state, x.id); app.save(); app.back(); }); } }, '악보 지우기')]);
   draw();
-  return h('div', { class: 'page compose' }, head(app, x.name, h('button', { class: 'iconbtn', 'aria-label': '고치기', onclick: () => { if (mine()) practice.stop({ quiet: true }); memo.edit = null; delete memo.bpm[x.id]; app.go('learn', { name: 'write-edit', id: x.id }); } }, icon('pen')), h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: more }, icon('more'))),
-    h('div', { class: 'compose-sheet' }, paper.el, four),
+  const best_ = practice.keepLine(id);
+  return h('div', { class: 'page compose' }, head(app, x.name, h('button', { class: 'iconbtn', 'aria-label': '고치기', onclick: () => { if (mine()) practice.stop(); memo.edit = null; delete memo.bpm[x.id]; app.go('learn', { name: 'write-edit', id: x.id }); } }, icon('pen')), h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: more }, icon('more'))),
+    h('div', { class: 'compose-sheet' }, paper.el, four), best_,
     h('div', { class: 'playbar' }, speed, hear, start));
 }
 

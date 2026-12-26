@@ -37,7 +37,7 @@ const clamp = v => Math.min(1, Math.max(0, v));
 export function render(app) {
   const { state } = app, gl = renderer(), title = h('header', { class: 'hero top' }, h('h1', {}, '놀이방'), gl && h('button', { class: 'iconbtn', 'aria-label': '실제로는 어떻게 만드는지', onclick: () => facts() }, icon('ask')));
   if (!gl) return h('div', { class: 'page' }, title, h('p', { class: 'ask' }, '이 기기에서는 3D를 그릴 수 없어서 놀이방을 열지 못해.'));
-  const box = h('div', { class: 'gl play-gl', 'data-instant': true, role: 'application', 'aria-label': '작업장. 물건을 끌어 옮기고, 벽의 도구를 눌러 쥔다' }), names = h('div', { class: 'play-names' }), hand = h('div', { class: 'play-hand' }), el = h('div', { class: 'page room play' }, title, h('div', { class: 'stagebox play-view' }, box, names, hand));
+  const box = h('div', { class: 'gl play-gl', 'data-instant': true, role: 'application', 'aria-label': '작업장. 물건을 끌어 옮기고, 벽의 도구를 눌러 쥔다' }), names = h('div', { class: 'play-names' }), hand = h('div', { class: 'play-hand' }), pour = h('button', { class: 'play-pour', hidden: true, onclick: () => { unlock().catch(() => {}); w.tip(); draw(); } }), el = h('div', { class: 'page room play' }, title, h('div', { class: 'stagebox play-view' }, box, names, hand, pour));
   const sound = speaker(); let w = null, asked = false, before = 0, slow = 0, ratio = Math.min(devicePixelRatio, 2), saveTimer = 0;
 
   const api = { draw, paint() { if (w && box.clientWidth) w.paint(box.clientWidth, box.clientHeight, ratio); }, free() { sound.stop(); clearInterval(saveTimer); w?.free(); } };
@@ -49,7 +49,7 @@ export function render(app) {
     const on = w.step(dt); w.paint(box.clientWidth, box.clientHeight, ratio); mark(); if (on) draw();
   }
   const keep = () => { if (w?.dirty) { w.letGo(); state.play = w.save(); w.clean(); app.save(); } };
-  function mark() { for (const [i, b] of [...names.children].entries()) { const x = STATIONS[i].x, near = Math.abs(w.view.to - x) < .5; if (near) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); } }
+  function mark() { const now = Math.abs(w.view.to - STATIONS[0].x) < .5 ? w.pour : null; if (pour.dataset.now !== String(now)) { pour.dataset.now = String(now); pour.hidden = !now; pour.textContent = now === 'on' ? '그만' : '붓기'; } for (const [i, b] of [...names.children].entries()) { const x = STATIONS[i].x, near = Math.abs(w.view.to - x) < .5; if (near) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); } }
   names.append(...STATIONS.map(s => h('button', { onclick: () => { w?.station(s.x); draw(); } }, s.name)));
   /** 손에 무엇이 있느냐에 따라 아래쪽이 바뀐다 */
   function drawHand() {
@@ -83,6 +83,6 @@ export function render(app) {
   takeOver(api); gl.domElement.style.opacity = 0; box.prepend(gl.domElement);
   new ResizeObserver((_, me) => { if (!holds(api)) return me.disconnect(); draw(); }).observe(box);
   setTimeout(() => { if (!holds(api)) return; open(); before = performance.now(); w.step(.016); gl.compileAsync(w.scene, w.camera).catch(() => {}).then(() => { if (!holds(api)) return; gl.domElement.style.transition = calm() ? 'none' : 'opacity .45s'; gl.domElement.style.opacity = 1; performance.mark('play'); draw(); }); }, 30);
-  saveTimer = setInterval(() => { if (w?.dirty && !w.held && !w.hand && !w.busy) { const s = w.things.some(t => t.plate?.liquid || (t.plate?.hot ?? 0) > 200); if (!s) keep(); } }, 20000);
+  saveTimer = setInterval(() => { if (w?.dirty && !w.held && !w.hand && !w.busy && w.pour !== 'on') { const s = w.things.some(t => t.plate?.liquid || (t.plate?.hot ?? 0) > 200); if (!s) keep(); } }, 20000);
   app.leave = () => { if (w) keep(); }; return el;
 }

@@ -7,7 +7,8 @@ const INNER = {
   learn: { list: 2, steps: 2, sight: 2, ear: 2, articles: 2, step: 3, group: 3, item: 4, article: 4,
     write: 2, 'write-how': 3, 'write-list': 3, dictation: 3, 'write-step': 4, 'write-edit': 5 },
   play: {},
-  drums: { setup: 2, gear: 2, bank: 2, shop: 2, goods: 3, sale: 3, brands: 3, orders: 3, brand: 4, find: 4, item: 4, order: 4, cart: 5 },
+  drums: { setup: 2, gear: 2 },
+  omuel: { bank: 2, shop: 2, courier: 2, goods: 3, sale: 3, brands: 3, orders: 3, brand: 4, find: 4, item: 4, order: 4, cart: 5, unbox: 5 },
 };
 /** 그 화면의 깊이. 악기점은 상품에서 상품으로 이어지므로 화면이 제 깊이(deep)를 들고 다닌다. */
 export const depthOf = (tab, page) => page?.deep ?? INNER[tab]?.[page?.name];

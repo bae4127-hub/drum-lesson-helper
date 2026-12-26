@@ -3,7 +3,7 @@ import { h, s, line, sheet, head, figure } from './dom.js';
 import { facts } from './drums.js';
 import { product, fromPrice } from '../gear.js';
 import * as S from '../store.js';
-import { won, dayWage, hourlyWage, notesOf, WORK_MINUTES, WORK_HOURS, PAID_MINUTES } from '../game.js';
+import { won, notesOf, payFor, HOURLY } from '../game.js';
 import { dayKey, shortDate } from '../time.js';
 
 const SHOW = 60; // 한 번에 보여 주는 기록 수
@@ -47,7 +47,7 @@ function wishLine(app) {
   const p = product(app.state.wish), have = Math.max(0, S.balance(app.state));
   if (!p) return null;
   const price = fromPrice(p);
-  return h('button', { class: 'saving', onclick: () => app.go('drums', { name: 'item', id: p.id }) },
+  return h('button', { class: 'saving', onclick: () => app.go('omuel', { name: 'item', id: p.id }) },
     h('span', {}, h('b', {}, p.name), h('small', {}, have >= price ? won(price) : `${won(price - have)} 남음`)),
     h('progress', { max: price, value: Math.min(have, price), 'aria-label': `${p.name} 값 ${won(price)} 가운데 ${won(Math.min(have, price))}` }));
 }
@@ -58,12 +58,12 @@ export function bankPage(app) {
   const sum = sign => month.reduce((n, e) => (Math.sign(e.amount) === sign ? n + Math.abs(e.amount) : n), 0);
   const days = new Map();
   for (const e of [...state.ledger].reverse().slice(0, SHOW)) { const d = dayKey(e.at ?? 0); days.set(d, [...(days.get(d) ?? []), e]); }
-  return h('div', { class: 'page bank' }, head(app, '통장'),
+  return h('div', { class: 'page bank' }, head(app, '오무엘 금융'),
     h('section', { class: 'stack' }, h('p', { class: 'figure huge money' }, figure(won(have))), have > 0 && moneyPile(have)),
     wishLine(app),
     state.ledger.length > 0 && facts([['이번 달 번 돈', won(sum(1))], ['이번 달 쓴 돈', won(sum(-1))]]),
-    h('div', { class: 'lines' }, line('어떻게 계산해?', '', () => sheet('연습 일당', () => facts([
-      ['하루치 일', `연습 ${WORK_MINUTES}분`], ['최저임금', `${won(hourlyWage(today))} × ${WORK_HOURS}시간`], ['일당', won(dayWage(today))], ['하루 최대', `연습 ${PAID_MINUTES}분까지`]])))),
+    h('div', { class: 'lines' }, line('어떻게 계산해?', '', () => sheet('오무엘 시급', () => facts([
+      ['연습 1시간', won(HOURLY)], ['연습 10분', won(payFor(600))]])))),
     h('div', { class: 'ledger' }, [...days].map(([d, list]) => h('section', {}, h('h3', {}, shortDate(d)), h('ul', { class: 'lines' }, list.map(e =>
       h('li', { class: 'line' }, h('span', { class: 'what' }, e.note || '적립'), h('span', { class: e.amount < 0 ? 'value' : 'value in' }, `${e.amount < 0 ? '−' : '+'}${won(Math.abs(e.amount))}`))))))),
     state.ledger.length > SHOW && h('p', { class: 'sub' }, `최근 ${SHOW}개`));

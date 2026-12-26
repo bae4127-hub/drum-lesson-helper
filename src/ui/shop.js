@@ -6,12 +6,12 @@ import { unlock, stroke } from '../audio.js';
 import * as S from '../store.js';
 import { won } from '../game.js';
 import { PRODUCTS, PART_OF, product, kindName, isDrum, inches, sizesOf, firstChoice, shopPhoto, finishOf, specOf, toneOf } from '../gear.js';
-import { costOf, STORE, COURIER, REQUESTS, STAGE_NAMES, orderName, waybill, trackOf, etaText, promise, timeText, dayText } from '../shop.js';
+import { costOf, STORE, COURIER, REQUESTS, STAGE_NAMES, orderName, waybill, trackOf, stageText, timeText, dayText } from '../shop.js';
 import { DEPARTMENTS, shelfOf, tagOf, scaleIn, priceOf, cutOf, onSale, windowItem, saleWeek, isNew, SORTS, sift, facetsOf, brands, byKind, search, fitsOf } from '../shelf.js';
 import { aboutOf, photosOf } from '../about.js';
 
 /** 악기점 안에서는 누를 때마다 한 단계 깊어져서, 뒤로 가면 언제나 보던 곳이 나온다. */
-const go = (app, name, more) => app.go('drums', { name, ...more, ...(app.tab === 'drums' && app.page && { deep: (depthOf('drums', app.page) ?? 1) + 1 }) });
+const go = (app, name, more) => app.go('omuel', { name, ...more, ...(app.tab === 'omuel' && app.page && { deep: (depthOf('omuel', app.page) ?? 1) + 1 }) });
 
 /** 헤드의 소리는 그 크기의 북에 끼워서 들려준다. */
 const audible = p => p.kind === 'head' || p.kind in PART_OF;
@@ -96,7 +96,7 @@ function goodsPage(app) {
   const { dept, kind, list } = shelfOf(app.page.id), only = app.page.only ??= {}, shown = sift(list, only).sort(SORTS[sort][1]), facets = facetsOf(list, only), picked = Object.values(only).flat();
   const by = h('select', { 'aria-label': '정렬', onchange: e => { sort = e.target.value; app.render(); } }, Object.entries(SORTS).map(([id, [name]]) => h('option', { value: id }, name)));
   by.value = sort;
-  const tab = (id, name) => h('button', { 'aria-current': (kind ?? dept.id) === id ? 'true' : null, onclick: () => app.go('drums', { ...app.page, id, only: {} }) }, name);
+  const tab = (id, name) => h('button', { 'aria-current': (kind ?? dept.id) === id ? 'true' : null, onclick: () => app.go('omuel', { ...app.page, id, only: {} }) }, name);
   const tabs = dept.kinds.length > 1 && h('nav', { class: 'shop-tabs', 'aria-label': '종류' }, tab(dept.id, '전체'), dept.kinds.map(k => tab(k, kindName(k))));
   if (tabs) requestAnimationFrame(() => { const on = tabs.querySelector('[aria-current]'); tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2; });
   return page(head(app, dept.kinds.length > 1 && !['drums', 'cymbals'].includes(dept.id) && kind ? kindName(kind) : dept.name, findButton(app), cartButton(app)), tabs,
@@ -192,7 +192,7 @@ function itemPage(app) {
   if (!p) return shopPage(app);
   const pick = picks.get(p.id) ?? picks.set(p.id, firstChoice(p)).get(p.id), fits = fitsOf(p, state.gear);
   const show = gallery(p, pick), cost = h('div', { class: 'shop-buy' }), color = h('span', { class: 'shop-color' }), body = h('div', { class: 'lines' }), way = h('div'), spec = h('div'), bar = h('div', { class: 'buybar' });
-  const owned = S.ownedCount(state, p.id), coming = S.comingOrder(state, p.id), when = promise([p.id]);
+  const owned = S.ownedCount(state, p.id), coming = S.comingOrder(state, p.id);
   const change = patch => { Object.assign(pick, patch); show.change(); draw(); };
   const headSheet = () => sheet('헤드', close => {
     const row = (x, name, sub, price) => h('button', { class: 'line shop-row', 'aria-pressed': String(pick.head === (x?.id ?? null)), onclick: () => { change({ head: x?.id ?? null }); close(); hear(p, x?.id); } }, x ? pic({ id: x.id }, .86) : h('span', { class: 'shop-stand none' }), h('span', { class: 'what' }, x && h('small', {}, x.brand), h('span', { class: 'name' }, name), sub && h('small', {}, sub), price), pick.head === (x?.id ?? null) && icon('check', 20));
@@ -207,8 +207,8 @@ function itemPage(app) {
     for (const b of swatches ? swatches.children : []) b.setAttribute('aria-pressed', String(b.dataset.id === pick.finish));
     for (const b of sizes ? sizes.children : []) b.setAttribute('aria-pressed', String(Number(b.dataset.id) === pick.size));
     body.replaceChildren(...[fits.heads.length > 0 && line('헤드', product(pick.head)?.name ?? '기본 헤드', headSheet),
-      coming ? line('주문한 것', etaText(coming), () => go(app, 'order', { id: coming.id })) : owned > 0 && h('div', { class: 'line' }, h('span', { class: 'what' }, '가지고 있는 것'), h('span', { class: 'value' }, `${owned}개`))].filter(Boolean));
-    way.replaceChildren(table([['도착', when.day], ['배송비', fee ? won(fee) : '무료']]));
+      coming ? line('주문한 것', stageText(coming), () => go(app, 'order', { id: coming.id })) : owned > 0 && h('div', { class: 'line' }, h('span', { class: 'what' }, '가지고 있는 것'), h('span', { class: 'value' }, `${owned}개`))].filter(Boolean));
+    way.replaceChildren(table([['배송비', fee ? won(fee) : '무료']]));
     spec.replaceChildren(specs(p, pick));
     bar.replaceChildren(...(short > 0
       ? [h('span', { class: 'short' }, h('b', {}, won(short)), ' 모자라'), h('button', { class: 'btn', 'aria-pressed': String(state.wish === p.id), onclick: () => { state.wish = state.wish === p.id ? null : p.id; app.save(); draw(); } }, state.wish === p.id ? '모으는 중' : '모으기')]
@@ -232,30 +232,40 @@ const paidTag = i => { const p = product(i.id), off = p && i.was > i.price ? Mat
 
 function cartPage(app) {
   const { state } = app, { items, sum, fee, total } = S.bill(state.cart), short = total - S.balance(state), before = items.reduce((n, i) => n + i.was, 0);
-  if (!items.length) return page(head(app, '장바구니'), h('h2', { class: 'ask' }, '아직 담은 게 없어.'), h('button', { class: 'btn', onclick: () => app.go('drums', { name: 'shop' }) }, '악기점 가기'));
+  if (!items.length) return page(head(app, '장바구니'), h('h2', { class: 'ask' }, '아직 담은 게 없어.'), h('button', { class: 'btn', onclick: () => app.go('omuel', { name: 'shop' }) }, '악기점 가기'));
   const request = h('select', { onchange: e => { app.page.request = e.target.value; } }, REQUESTS.map(r => h('option', {}, r)));
   request.value = app.page.request ?? REQUESTS[0];
   return page(head(app, '장바구니'),
     h('ul', { class: 'lines shop-basket' }, items.map(i => h('li', { class: 'shop-row' }, h('button', { class: 'line', onclick: () => { picks.set(i.id, { id: i.id, finish: i.finish, size: i.size, head: i.head }); go(app, 'item', { id: i.id }); } }, pic(i, 1), h('span', { class: 'what' }, nameOf(i), tag(costOf(i)))),
       h('button', { class: 'iconbtn', 'aria-label': `${product(i.id).name} 빼기`, onclick: () => { S.dropFromCart(state, i); app.save(); app.render(); } }, icon('close', 18))))),
     field('배송 요청', request),
-    table([['도착', promise(items.map(i => i.id)).day], ['상품', won(before)], before > sum && ['할인', `−${won(before - sum)}`], ['배송비', fee ? won(fee) : '무료'], ['결제 금액', won(total), 'total'], short > 0 && ['모자라는 돈', won(short)]]),
+    table([['상품', won(before)], before > sum && ['할인', `−${won(before - sum)}`], ['배송비', fee ? won(fee) : '무료'], ['결제 금액', won(total), 'total'], short > 0 && ['모자라는 돈', won(short)]]),
     short <= 0 && h('div', { class: 'buybar' }, h('button', { class: 'btn primary', onclick: e => {
       e.currentTarget.disabled = true;
       const order = S.placeOrder(state, items, request.value);
       if (!order) return toast('결제하지 못했어. 통장을 확인해 줘.');
       app.save();
-      for (const to of [{ name: 'shop' }, { name: 'orders' }, { name: 'order', id: order.id }]) app.go('drums', to);
+      for (const to of [{ name: 'courier' }, { name: 'order', id: order.id, deep: 3 }]) app.go('omuel', to);
     } }, `${won(total)} 결제`)));
 }
 
 // ── 주문과 배송 ───────────────────────────────────────
-const statusOf = o => (o.canceledAt ? '취소' : o.openedAt ? '받음' : trackOf(o).arrived ? '도착' : trackOf(o).last.name);
+const statusOf = o => (o.canceledAt ? '취소' : o.openedAt ? '받음' : stageText(o));
 function ordersPage(app) {
   const all = [...app.state.orders].reverse();
   return page(head(app, '주문한 것'),
     all.length ? h('ul', { class: 'lines' }, all.map(o => h('li', {}, line([h('small', {}, dayText(o.at)), h('span', { class: 'name' }, orderName(o))], statusOf(o), () => go(app, 'order', { id: o.id }), { lead: pic(o.items[0]), cls: 'shop-row' }))))
       : h('h2', { class: 'ask' }, '아직 주문한 게 없어.'));
+}
+
+/** 오무엘 택배사: 오는 것과 받은 것. 언제 오는지는 적지 않는다. */
+function courierPage(app) {
+  const open = S.openOrders(app.state), old = app.state.orders.filter(o => o.openedAt).reverse(), here = open.filter(o => trackOf(o).arrived), way = open.filter(o => !here.includes(o));
+  const row = (o, value, run) => h('li', {}, line([!trackOf(o).canCancel && h('small', {}, waybill(o)), h('span', { class: 'name' }, orderName(o))], value, run, { lead: pic(o.items[0]), cls: 'shop-row' }));
+  const part = (name, list, value, run) => list.length > 0 && h('section', {}, h('h2', { class: 'shop-h' }, name), h('ul', { class: 'lines' }, list.map(o => row(o, value(o), () => run(o)))));
+  const see = o => go(app, 'order', { id: o.id });
+  return page(head(app, COURIER), !open.length && !old.length && h('h2', { class: 'ask' }, '오는 택배가 없어.'),
+    part('도착', here, () => '열기', o => unbox(app, o)), part('오는 중', way, stageText, see), part('받은 택배', old, o => dayText(o.openedAt), see));
 }
 
 let refresh = null;
@@ -264,9 +274,9 @@ function orderPage(app) {
   if (!o) return ordersPage(app);
   const t = trackOf(o), live = !o.canceledAt && !o.openedAt;
   clearTimeout(refresh);
-  if (live && t.next) refresh = setTimeout(() => { if (app.tab === 'drums' && app.page?.id === o.id && !document.querySelector('dialog[open]')) app.render(); }, Math.min(2 ** 31 - 1, t.next - Date.now() + 500));
-  return page(head(app, STORE),
-    h('section', { class: 'stack' }, h('h2', { class: 'ask' }, o.canceledAt ? '취소한 주문' : t.arrived ? `${dayText(t.arrive)} 도착` : etaText(o)),
+  if (live && t.next) refresh = setTimeout(() => { if (app.tab === 'omuel' && app.page?.id === o.id && !document.querySelector('dialog[open]')) app.render(); }, Math.min(2 ** 31 - 1, t.next - Date.now() + 500));
+  return page(head(app, COURIER),
+    h('section', { class: 'stack' }, h('h2', { class: 'ask' }, o.canceledAt ? '취소한 주문' : o.openedAt ? '받은 택배' : stageText(o)),
       !o.canceledAt && h('ol', { class: 'track', style: { '--at': t.stage / (STAGE_NAMES.length - 1) } }, STAGE_NAMES.map((name, i) => h('li', { class: i <= t.stage ? 'on' : '', 'aria-current': i === t.stage ? 'step' : null }, i === t.stage && h('i', {}, icon(i === 4 ? 'box' : 'truck', 18)), h('span', {}, name)))),
       live && t.arrived && h('button', { class: 'btn primary', onclick: () => unbox(app, o) }, '상자 열기')),
     h('ul', { class: 'lines' }, o.items.map(i => h('li', { class: 'line shop-row' }, pic(i), h('span', { class: 'what' }, nameOf(i), paidTag(i))))),
@@ -284,11 +294,11 @@ export function parcelLines(app) {
   const list = S.openOrders(app.state);
   return list.length > 0 && h('div', { class: 'lines' }, list.map(o => {
     const { arrived } = trackOf(o);
-    return line([h('small', {}, arrived ? '도착했어' : etaText(o)), h('span', {}, orderName(o))], arrived ? '열기' : '', () => (arrived ? unbox(app, o) : go(app, 'order', { id: o.id })), { lead: icon(arrived ? 'box' : 'truck', 24), cls: 'gearline' });
+    return line([h('small', {}, arrived ? '도착했어' : stageText(o)), h('span', {}, orderName(o))], arrived ? '열기' : '', () => (arrived ? unbox(app, o) : go(app, 'order', { id: o.id })), { lead: icon(arrived ? 'box' : 'truck', 24), cls: 'gearline' });
   }));
 }
 
-export const SHOP = { shop: shopPage, sale: salePage, goods: goodsPage, brands: brandsPage, brand: brandPage, find: findPage, item: itemPage, cart: cartPage, orders: ordersPage, order: orderPage };
+export const SHOP = { shop: shopPage, sale: salePage, goods: goodsPage, brands: brandsPage, brand: brandPage, find: findPage, item: itemPage, cart: cartPage, orders: ordersPage, order: orderPage, courier: courierPage };
 
 // ── 상자 열기 ─────────────────────────────────────────
 function carton(app, o) {

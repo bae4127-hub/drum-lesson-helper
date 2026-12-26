@@ -47,6 +47,7 @@ export const SOUND_FILES = [...new Set([...Object.values(TAKES).flat(), ...Objec
 
 export const now = () => ctx.currentTime;
 export const context = () => ctx;
+export const speaker = () => master;
 
 /** 화면을 열 때 미리 불러 둔다. 실패하면 다음에 다시 시도한다. */
 export function loadSounds() {
@@ -152,10 +153,10 @@ export function stroke({ part, art, force = 0.7, hand, len, tone }, t = ctx.curr
 /** 셈해서 만든 소리(놀이방)를 낸다. 울림을 잡는 함수를 돌려준다. */
 const wrapped = new WeakMap();
 const bufferOf = data => { let b = wrapped.get(data); if (!b) { b = ctx.createBuffer(1, data.length, 44100); b.copyToChannel(data, 0); wrapped.set(data, b); } return b; };
-export function sing(data, gain = 1, { rate = 1, bright = 0 } = {}) {
+export function sing(data, gain = 1, { rate = 1, bright = 0, t = 0, out = master } = {}) {
   const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(data); src.playbackRate.value = rate; g.gain.value = gain;
   let end = src.connect(g); if (bright) { const eq = ctx.createBiquadFilter(); eq.type = 'highshelf'; eq.frequency.value = 2600; eq.gain.value = bright; end = end.connect(eq); }
-  end.connect(master); src.start();
+  end.connect(out); src.start(t);
   return () => { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, .03); try { src.stop(t + .25); } catch { /* 이미 끝난 소리 */ } };
 }
 /** 이어지는 소리. 부를 때마다 hold초 동안 level로 울리고 저절로 잦아든다. null이면 끝낸다. */
@@ -211,11 +212,4 @@ export class Runner {
     clearTimeout(this.ending);
     this.out.disconnect();
   }
-}
-
-export async function preview(id, volume) {
-  await unlock();
-  const t = ctx.currentTime + 0.03;
-  click(master, id, t, 3, volume);
-  click(master, id, t + 0.45, 2, volume, { beat: 1, sub: 0, of: 1 });
 }

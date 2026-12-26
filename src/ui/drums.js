@@ -2,8 +2,6 @@
 import { h, icon, toast, sheet, ask, line, head } from './dom.js';
 import { drumStage, VIEWS } from './stage.js';
 import { roomStage } from './room.js';
-import { SHOP } from './shop.js';
-import { bankPage } from './bank.js';
 import { unlock, stroke, sing } from '../audio.js';
 import { voiceOf } from '../play/made.js';
 import { product, KINDS, PART_OF, HIGH, isDrum, onFloor, kindName, inches, headFits, shopPhoto, specOf } from '../gear.js';
@@ -12,7 +10,7 @@ import * as S from '../store.js';
 import { sizeOf } from '../models.js';
 import { dayKey, shortDate, spell } from '../time.js';
 
-const PAGES = { setup: setupPage, gear: gearPage, bank: bankPage, ...SHOP };
+const PAGES = { setup: setupPage, gear: gearPage };
 export const render = app => (PAGES[app.page?.name] ?? home)(app);
 const go = (app, name, more) => app.go('drums', { name, ...more });
 
@@ -35,7 +33,7 @@ const SAVE_MS = 1500;
 function home(app, uid = null) {
   if (room && room.app === app && room.state === app.state && room.el.isConnected && !room.el.classList.contains('leaving')) { room.show(uid); return room.el; }
   const { state } = app, tools = h('nav', { class: 'room-tools', 'aria-label': '내 드럼 메뉴' }), back = h('button', { class: 'iconbtn', 'aria-label': '뒤로', onclick: () => app.back() }, icon('back')), title = h('h1');
-  const trial = h('div', { class: 'room-trial' }), plate = h('button', { class: 'room-plate', 'aria-haspopup': 'dialog' }), foot = h('div', { class: 'room-foot' }), none = h('div', { class: 'room-none' }, h('p', { class: 'ask' }, '어떤 악기부터 모을 거야?'), h('button', { class: 'btn', onclick: () => go(app, 'shop') }, '악기점 가기'));
+  const trial = h('div', { class: 'room-trial' }), plate = h('button', { class: 'room-plate', 'aria-haspopup': 'dialog' }), foot = h('div', { class: 'room-foot' }), none = h('div', { class: 'room-none' }, h('p', { class: 'ask' }, '어떤 악기부터 모을 거야?'), h('button', { class: 'btn', onclick: () => app.go('omuel', { name: 'shop' }) }, '악기점 가기'));
   let timer = 0;
   const flush = () => { if (timer) { clearTimeout(timer); timer = 0; app.save(); } };
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { timer = 0; app.save(); }, SAVE_MS); };
@@ -65,9 +63,8 @@ function home(app, uid = null) {
   function show(id) {
     const g = id && S.gearOf(state, id), was = now; now = g ? id : null;
     el.classList.toggle('holding', Boolean(g)); back.hidden = !g; tools.hidden = Boolean(g); title.textContent = g ? kindName(product(g.id).kind) : '내 드럼';
-    const samples = S.sampleCount(state), coming = S.openOrders(state).length;
-    tools.replaceChildren(...[state.gear.some(x => onFloor(product(x.id))) && h('button', { onclick: () => go(app, 'setup') }, '세팅'),
-      h('button', { onclick: () => go(app, 'shop') }, '악기점', coming > 0 && h('i', { class: 'dot', 'aria-label': `배송 중 ${coming}개` }, String(coming))), h('button', { onclick: () => go(app, 'bank') }, '통장')].filter(Boolean));
+    const samples = S.sampleCount(state);
+    tools.replaceChildren(...[state.gear.some(x => onFloor(product(x.id))) && h('button', { onclick: () => go(app, 'setup') }, '세팅')].filter(Boolean));
     trial.replaceChildren(); trial.hidden = !samples || Boolean(g);
     if (!trial.hidden) trial.append(h('span', {}, `예시 악기 ${samples}개`), h('button', { class: 'btn quiet', onclick: () => { S.endTrial(state); app.save(); app.render(); } }, '임시 해제'));
     none.hidden = state.gear.length > 0;
@@ -88,7 +85,7 @@ function plain(app, uid) {
   const { state } = app, g = uid && S.gearOf(state, uid);
   if (g) { const p = product(g.id), pic = h('img', { src: shopPhoto(p, g.finish), alt: '' }), tap = () => { play(state, g.uid, strokeAt(p.kind, 0)); if (isDrum(p)) { S.countHits(state, g.uid); app.save(); } };
     return h('div', { class: 'plain' }, canStrike(p.kind) ? h('button', { class: 'display', 'aria-label': `${p.name} 치기`, onclick: tap }, pic) : h('div', { class: 'display' }, pic), h('h2', {}, `${p.brand} ${p.name}`), detail(app, g)); }
-  if (!state.gear.length) return h('div', { class: 'plain stack' }, h('p', { class: 'ask' }, '어떤 악기부터 모을 거야?'), h('button', { class: 'btn primary', onclick: () => go(app, 'shop') }, '악기점 가기'));
+  if (!state.gear.length) return h('div', { class: 'plain stack' }, h('p', { class: 'ask' }, '어떤 악기부터 모을 거야?'), h('button', { class: 'btn primary', onclick: () => app.go('omuel', { name: 'shop' }) }, '악기점 가기'));
   return h('ul', { class: 'lines plain' }, sorted(state).map(x => h('li', {}, line(label(x), x.demo ? '예시' : '', () => go(app, 'gear', { id: x.uid }), { lead: thumb(x), cls: 'gearline' }))));
 }
 
@@ -141,7 +138,7 @@ function detail(app, g, close = () => {}) {
     const mine = state.gear.filter(x => product(x.id)?.kind === 'head' && headFits(x, g)), pick = uid => { S.fitHead(state, g.uid, uid); app.save(); shut(); close(); app.render(); hit(state, g.uid, PART_OF[p.kind]); };
     const row = (uid, name, value, img) => h('button', { class: 'line gearline', 'aria-pressed': String((g.head ?? null) === uid), onclick: () => pick(uid) }, img, h('span', { class: 'what' }, name), value && h('span', { class: 'value' }, value), (g.head ?? null) === uid && icon('check', 20));
     return [h('div', { class: 'lines' }, row(null, '기본 헤드', '', null), mine.map(x => { const at = S.drumWith(state, x.uid); return row(x.uid, label(x), at && at !== g ? `${product(at.id).name}에 있음` : '', thumb(x)); })),
-      h('button', { class: 'btn quiet', onclick: () => { shut(); close(); go(app, 'goods', { id: 'head' }); } }, `${inches(p)}″ 헤드 보러 가기`)];
+      h('button', { class: 'btn quiet', onclick: () => { shut(); close(); app.go('omuel', { name: 'goods', id: 'head' }); } }, `${inches(p)}″ 헤드 보러 가기`)];
   });
   const fit = () => sheet('끼울 북', shut => {
     const drums = state.gear.filter(x => product(x.id) && isDrum(product(x.id)) && headFits(g, x));

@@ -12,3 +12,7 @@
 .play-facts { display: grid; gap: 14px; }
 .play-facts p { margin: 0; line-height: 1.7; }
 @media (max-width: 340px) { #tabs button { font-size: .7rem; } }
+/* 쇳물이 있을 때만 나온다 */
+.play-pour { position: absolute; left: 50%; bottom: 84px; min-width: 116px; min-height: 50px; padding: 0 26px; transform: translateX(-50%); border: 1px solid color-mix(in oklab, var(--lit) 46%, transparent); border-radius: 25px; background: rgb(14 11 9 / .72); color: var(--lit); font-size: 1.05rem; font-weight: 600; animation: play-in .4s ease-out; }
+@keyframes play-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .play-pour { animation: none; } }

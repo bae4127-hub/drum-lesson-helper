@@ -7,7 +7,8 @@ import { PART_OF, isDrum, product } from '../gear.js';
 import { ITEMS, STEPS, GROUPS, KINDS, findItem, scoreOf } from '../course.js';
 import { ARTICLES, findArticle } from '../articles.js';
 import { strokes, kit, PatternSequencer, STAFF, snareLine, kitLine } from '../pattern.js';
-import { unlock, now, click, stroke, Runner } from '../audio.js';
+import { unlock, now, stroke, Runner } from '../audio.js';
+import { beat } from '../clicks.js';
 import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 import * as S from '../store.js';
 import { spell } from '../time.js';
@@ -73,7 +74,7 @@ const playNote = (app, drums, clicks = true) => (ev, out) => {
   if (ev.kind === 'hit') return drums() && stroke({ ...ev, tone: soundOf(app.state, ev.part) }, ev.time, out);
   if (!clicks && !ev.counting) return;
   const { sound, volume } = app.state.rhythm;
-  click(out, ev.counting ? 'stick' : sound === 'voice' ? 'stick' : sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
+  beat(app.state, out, ev.counting ? 'stick' : sound === 'voice' ? 'stick' : sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
 };
 /** 연습으로 친 만큼 내 북의 헤드가 닳는다. */
 function wear(app, part) {
@@ -138,7 +139,7 @@ function itemPage(app, item) {
     draw(bpm());
   };
   function start() {
-    if (practice.running) practice.stop({ quiet: true });
+    if (practice.running) practice.stop();
     let seq = null;
     const arch = memo.arch ? { top: Math.max(goal, bpm() + 10), step: 5, every: Math.max(1, Math.round(2 / score.bars.length)) } : null;
     practice.start({ item: { id: item.id, title: item.name, taskId: task?.id ?? null, goal, bpm: () => seq?.peak ?? bpm(),
@@ -160,7 +161,7 @@ function itemPage(app, item) {
       toggle('드럼 소리 내기', memo.drums, on => { memo.drums = on; }),
       toggle('느리게 → 빠르게 → 느리게', memo.arch, on => { memo.arch = on; if (mine()) toast('다음에 시작할 때부터 바뀌어.'); }),
       h('div', { class: 'field' }, h('span', {}, '스틱 잡는 법'), choices('스틱 잡는 법', GRIP_LIST, gripOf(app.state), grip => { save(app, { grip }); app.render(); })),
-      flat && toggle('왼손부터', memo.lead === 'L', on => { memo.lead = on ? 'L' : 'R'; if (mine()) practice.stop({ quiet: true }); else app.render(); })),
+      flat && toggle('왼손부터', memo.lead === 'L', on => { memo.lead = on ? 'L' : 'R'; if (mine()) practice.stop(); else app.render(); })),
     h('dl', { class: 'facts' }, [['영어 이름', item.en], ['급수', item.step && `${item.step}`], ['목표', `${goal} BPM`], item.rsl && ['RSL 시험', `${item.rsl.grade} · ${item.rsl.bpm} BPM`], total > 0 && ['연습한 시간', spell(total)]].filter(x => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     item.src && h('p', { class: 'sub' }, '악보 출처: ', h('a', { href: item.src[1], target: '_blank', rel: 'noopener noreferrer' }, item.src[0])),
     !task && h('button', { class: 'btn', onclick: () => {
@@ -173,7 +174,7 @@ function itemPage(app, item) {
     h('div', { class: 'stagebox' }, stage.el, count),
     paper,
     h('p', {}, item.how),
-    h('p', { class: 'sub' }, [r.best && `최고 ${r.best}`, `목표 ${goal}`].filter(Boolean).join(' · ')),
+    h('p', { class: 'sub' }, [r.best && `최고 ${r.best}`, `목표 ${goal}`].filter(Boolean).join(' · ')), practice.keepLine(item.id),
     next && h('div', { class: 'lines' }, line(next.name, '다음', () => app.go('learn', { name: 'item', id: next.id }))),
     h('div', { class: 'playbar' }, h('div', { class: 'tempo-set', role: 'group', 'aria-label': '빠르기' }, nudge(-5, '−'), h('span', {}, big, h('small', {}, 'BPM')), nudge(5, '+')), hear, go));
 }
@@ -188,9 +189,9 @@ function sightPage(app) {
   m.score ??= newLine(m.level);
   const { practice } = app, mine = () => practice.running && practice.item?.id === 'sight';
   const paper = drawScore(m.score, { repeat: false, label: '처음 보는 악보 네 마디' }), clockEl = h('b', { class: 'prep' });
-  const fresh = () => { if (mine()) practice.stop({ quiet: true }); app.stopPlayer(); m.score = newLine(m.level); m.tried = false; app.render(); };
-  const rate = close => {
-    const mark = ok => { save(app, { read: [...app.state.learn.read, { at: Date.now(), level: m.level, ok }].slice(-200) }); close?.(); fresh(); };
+  const fresh = () => { if (mine()) practice.stop(); app.stopPlayer(); m.score = newLine(m.level); m.tried = false; app.render(); };
+  const rate = () => {
+    const mark = ok => { save(app, { read: [...app.state.learn.read, { at: Date.now(), level: m.level, ok }].slice(-200) }); fresh(); };
     return h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => mark(false) }, '틀렸어'), h('button', { class: 'btn', onclick: () => mark(true) }, '맞게 쳤어'));
   };
   let left = 90;
@@ -198,10 +199,10 @@ function sightPage(app) {
   const timer = setInterval(() => { if (!document.contains(clockEl)) return clearInterval(timer); if (!mine() && !app.player && left > 0) left -= 1; show(); }, 1000);
   const go = h('button', { class: 'btn go', onclick: () => {
     if (mine()) return practice.stop();
-    if (practice.running) practice.stop({ quiet: true });
+    if (practice.running) practice.stop();
     practice.start({ item: { id: 'sight', title: '악보 읽기', goal: null, taskId: null, bpm: () => m.bpm,
       sequencer: t => new PatternSequencer(m.score, { bpm: m.bpm, loops: 1 }, t), play: playNote(app, () => false),
-      result: (run, close) => [rate(close), h('button', { class: 'btn quiet', onclick: () => { close(); m.tried = true; app.render(); } }, '듣고 정하기')] } }).then(() => draw());
+      onstop: () => { m.tried = true; } } }).then(() => draw());
   } });
   const hear = h('button', { class: 'btn', onclick: () => { if (app.player) return app.stopPlayer(); listen(app, m.score, { bpm: m.bpm, loops: 1, onend: () => draw() }).then(() => draw()); } });
   function draw() {
@@ -230,18 +231,25 @@ function newQuestion(mode, level) {
     const four = shuffle(STYLES).slice(0, 4).map(findItem), answer = four[Math.floor(Math.random() * 4)];
     return { mode, level, answer: answer.id, score: scoreOf(answer), bpm: Math.round(answer.goal * 0.9), loops: Math.max(2, 4 / scoreOf(answer).bars.length), picks: four.map(x => ({ id: x.id, name: x.name })) };
   }
-  const lines = new Set();
-  while (lines.size < (level <= 2 ? 2 : 3)) { const t = snareLine(level, 1); if ((t.match(/x/g) ?? []).length >= 3) lines.add(t); }
-  const picks = [...lines].map((text, id) => ({ id, score: strokes(text) })), answer = Math.floor(Math.random() * picks.length);
+  const lines = new Map(); // 적는 법이 달라도 똑같이 들리는 것은 한 문제에 넣지 않는다
+  while (lines.size < (level <= 2 ? 2 : 3)) { const score = strokes(snareLine(level, 1)); if (score.hits.length >= 3) lines.set(score.hits.map(x => x.at).join(), score); }
+  const picks = [...lines.values()].map((score, id) => ({ id, score })), answer = Math.floor(Math.random() * picks.length);
   return { mode, level, answer, score: picks[answer].score, bpm: 80, loops: 2, picks };
 }
 function earPage(app) {
   const m = memo.ear ??= { mode: 'line', level: Math.min(4, Math.ceil(app.state.learn.step / 2)), q: null };
   const q = m.q ??= newQuestion(m.mode, m.level), { ear } = app.state.learn;
   const next = () => { app.stopPlayer(); m.q = null; app.render(); };
-  const say = h('h2', { role: 'status', class: 'ask' }, q.done ? (q.done === true ? '맞았어' : '틀렸어') : '뭐가 들려?');
-  const hear = h('button', { class: 'btn go', onclick: () => { if (app.player) return app.stopPlayer(); listen(app, q.score, { bpm: q.bpm, loops: q.loops, clicks: q.mode === 'line', onend: () => draw() }).then(() => draw()); } });
-  function draw() { hear.replaceChildren(icon(app.player ? 'stop' : 'play', 24), app.player ? '멈추기' : '듣기'); hear.dataset.on = String(Boolean(app.player)); }
+  const say = h('h2', { role: 'status', class: 'ask' }, q.done ? (q.done === true ? '맞았어' : '틀렸어') : q.mode === 'line' ? '어느 것과 같아?' : '뭐가 들려?');
+  let now = null; // 지금 들리는 것: 문제(q)나 보기의 번호
+  const play = (key, score, loops) => { if (app.player && now === key) return app.stopPlayer(); listen(app, score, { bpm: q.bpm, loops, clicks: q.mode === 'line', onend: draw }).then(me => { if (me) now = key; draw(); }); };
+  const hear = h('button', { class: 'btn go', onclick: () => play('q', q.score, q.loops) });
+  const sample = q.picks.map((p, i) => p.score && h('button', { class: 'iconbtn', onclick: () => play(p.id, p.score, 1), 'data-n': i }));
+  function draw() {
+    const on = key => Boolean(app.player) && now === key;
+    hear.replaceChildren(icon(on('q') ? 'stop' : 'play', 24), on('q') ? '멈추기' : '듣기'); hear.dataset.on = String(on('q'));
+    sample.forEach((b, i) => { if (!b) return; b.replaceChildren(icon(on(q.picks[i].id) ? 'stop' : 'play', 24)); b.setAttribute('aria-label', `${i + 1}번 ${on(q.picks[i].id) ? '멈추기' : '듣기'}`); });
+  }
   const pick = id => {
     if (q.done) return;
     const right = id === q.answer;
@@ -253,10 +261,11 @@ function earPage(app) {
   draw();
   return h('div', { class: 'page learn-item' },
     head(app, '귀 훈련', h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: () => sheet('귀 훈련', () => [
-      choices('문제 종류', [{ id: 'line', name: '악보 고르기' }, { id: 'style', name: '리듬 이름' }], m.mode, mode => { m.mode = mode; m.q = null; }),
+      choices('문제 종류', [{ id: 'line', name: '같은 리듬' }, { id: 'style', name: '리듬 이름' }], m.mode, mode => { m.mode = mode; m.q = null; }),
       h('div', { class: 'field' }, h('span', {}, '어려운 정도'), choices('어려운 정도', LEVELS.slice(0, 4).map(x => ({ ...x, name: LEVEL_TEXT[x.id] })), m.level, level => { m.level = level; m.q = null; }))], { onclose: () => app.render() }) }, icon('more'))),
     say,
-    h('ul', { class: 'picks' }, q.picks.map((p, i) => h('li', {}, h('button', { class: `pick${look(p)}`, 'aria-label': p.name ?? `${i + 1}번 악보`, onclick: () => pick(p.id) }, p.score ? drawScore(p.score, { repeat: false }).el : h('b', {}, p.name))))),
+    // 악보는 답을 고른 뒤에만 보인다. 먼저 보이면 귀가 아니라 눈으로 풀게 된다
+    h('ul', { class: 'picks' }, q.picks.map((p, i) => h('li', { class: p.score ? 'heard' : '' }, sample[i], h('button', { class: `pick${look(p)}`, disabled: Boolean(q.done), onclick: () => pick(p.id) }, p.score && q.done ? drawScore(p.score, { repeat: false }).el : h('b', {}, p.name ?? `${i + 1}번`))))),
     q.done && h('button', { class: 'btn primary', onclick: next }, '다음 문제'),
     h('div', { class: 'playbar one' }, hear));
 }

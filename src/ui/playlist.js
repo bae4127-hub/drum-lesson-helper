@@ -74,7 +74,7 @@ function full(app, cls, title, build, live) {
   live.redraw?.(); live.tick?.();
 }
 const playButton = app => {
-  const go = h('button', { class: 'btn go', onclick: () => (app.practice.running ? app.practice.stop({ quiet: true }) : app.practice.start()) });
+  const go = h('button', { class: 'btn go', onclick: () => (app.practice.running ? app.practice.stop() : app.practice.start()) });
   return { go, draw() { const on = app.practice.running; if (go.dataset.on === String(on)) return false; go.dataset.on = String(on); go.replaceChildren(icon(on ? 'stop' : 'play', 28), on ? '멈추기' : '시작'); return true; } };
 };
 
@@ -88,7 +88,7 @@ export function stageView(app) {
       h('small', {}, `${i + 1}.`), h('small', {}, sign(p)), h('b', {}, p.rhythm.bpm), h('span', {}, `${p.bars}마디`), h('strong', {}, p.name))));
     if (!songs.length) tiles.replaceChildren(h('p', { class: 'empty' }, '재생목록이 비었어.'));
   };
-  const tick = () => { time.textContent = clock(practice.elapsed); if (play.draw() && !practice.running) screen.stop(); };
+  const tick = () => { time.textContent = clock(practice.total); if (play.draw() && !practice.running) screen.stop(); };
   full(app, 'stage-mode', '무대 화면', [h('div', { class: 'stage-top' }, h('p', { class: 'name' }, state.lists.find(l => l.id === state.listId).name), screen.el), tiles, h('div', { class: 'stage-foot row' }, time, play.go)], { redraw: () => { draw(); tick(); }, tick, beat: screen.beat });
 }
 

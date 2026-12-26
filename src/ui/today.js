@@ -6,6 +6,7 @@ import * as S from '../store.js';
 import { matchItem, findItem } from '../course.js';
 import { themeOf } from '../themes.js';
 import { themesPage } from './themes.js';
+import { diaryPage, settleSheet } from './diary.js';
 import { clampBpm } from '../sequencer.js';
 import { dayKey, addDays, daysUntil, weekday, spell, fullDate, WEEKDAYS } from '../time.js';
 
@@ -13,8 +14,9 @@ let opened = null; // 펼쳐 둔 할 일
 
 export function render(app) {
   if (app.page?.name === 'themes') return themesPage(app);
+  if (app.page?.name === 'diary') return diaryPage(app);
   const { state } = app, today = dayKey(), tasks = S.openTasks(state, today);
-  const { seconds, avg } = S.totals(state, today), now = S.daySeconds(state, today);
+  const wait = S.pendingSeconds(state), { seconds, avg } = S.totals(state, today), now = S.daySeconds(state, today);
   const add = title => { state.tasks.push(S.makeTask({ title })); app.save(); app.render(); document.querySelector('.write input')?.focus(); };
   return h('div', { class: 'page today' },
     h('div', { class: 'hero' },
@@ -29,7 +31,8 @@ export function render(app) {
       !tasks.length && h('h2', { class: 'ask' }, '오늘 뭘 연습할 거야?'),
       h('ul', { class: 'lines' }, tasks.map(t => row(app, t, today))),
       writeLine('적기', add, { label: '연습할 것 적기' })),
-    lessonLine(app, today));
+    h('div', { class: 'lines' }, wait >= 1 && !app.practice.running && line('아직 정산하지 않은 연습', spell(wait), () => settleSheet(app)), lessonLine(app, today),
+      state.diary.length > 0 && line('연습 일지', `${state.diary.length}`, () => app.go('today', { name: 'diary' }))));
 }
 
 function week(state, today) {

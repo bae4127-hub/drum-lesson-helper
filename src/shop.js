@@ -3,7 +3,7 @@ import { PRODUCTS, product, isBulky, inches, listPrice } from './gear.js';
 import { SKINS } from './game.js';
 import { dayKey, addDays, weekday, WEEKDAYS } from './time.js';
 
-export const STORE = '둥둥악기', COURIER = '둥둥택배';
+export const STORE = '둥둥악기', COURIER = '오무엘 택배사';
 export const CUTOFF_HOUR = 14; // 오후 2시까지 결제하면 그날 보낸다
 export const FREE_SHIPPING = 50000, SHIPPING_FEE = 3000;
 export const REQUESTS = ['문 앞에 놓아 주세요', '직접 받을게요', '경비실에 맡겨 주세요', '벨을 누르지 말아 주세요'];
@@ -73,7 +73,7 @@ export function stepsOf(order) {
   return [
     { key: 'paid', at: paid, name: '결제 완료', place: STORE },
     { key: 'ready', at: Math.max(paid + 10 * MIN, at(ship, 9)), name: '상품 준비 중', place: STORE },
-    { key: 'pickup', at: at(ship, 17, pick(order, 'pickup', 80)), name: '집화처리', place: `${COURIER} 서울 영업소` },
+    { key: 'pickup', at: at(ship, 17, pick(order, 'pickup', 80)), name: '집화처리', place: '오무엘 택배사 서울 영업소' },
     { key: 'load', at: at(ship, 21, pick(order, 'load', 110)), name: '간선상차', place: '서울 물류터미널' },
     bulky && { key: 'hub', at: at(middle, 13, pick(order, 'hub', 120)), name: '간선하차', place: '중부 물류터미널' },
     { key: 'unload', at: at(come, 5, pick(order, 'unload', 100)), name: '간선하차', place: '우리 동네 영업소' },
@@ -102,14 +102,5 @@ export function dayText(ts, now = Date.now()) {
   const day = dayKey(ts), today = dayKey(now), [, m, d] = day.split('-').map(Number), w = WEEKDAYS[weekday(day)];
   return `${day === today ? '오늘' : day === addDays(today, 1) ? '내일' : day === addDays(today, 2) ? '모레' : `${m}월 ${d}일`}(${w})`;
 }
-/** 도착 예정. 배송이 출발하면 두 시간 폭으로 좁혀 알려 준다. */
-export function etaText(order, now = Date.now()) {
-  const t = trackOf(order, now), h = new Date(t.arrive).getHours();
-  return `${dayText(t.arrive, now)}${t.last.key === 'out' ? ` ${hour(h)}~${hour(h + 2)} 사이` : ''} 도착 예정`;
-}
-/** 지금 결제하면 언제 오는가. 마감 전이면 남은 시간도 알려 준다. */
-export function promise(ids, now = Date.now()) {
-  const draft = { id: 'x', at: now, items: ids.map(id => ({ id })) }, d = new Date(now), left = CUTOFF_HOUR * 60 - d.getHours() * 60 - d.getMinutes();
-  const hurry = left > 0 && d.getDay() !== 0 ? `${left >= 60 ? `${Math.floor(left / 60)}시간 ` : ''}${left % 60 ? `${left % 60}분 ` : ''}안에 결제하면 ` : '지금 결제하면 ';
-  return { day: dayText(stepsOf(draft).at(-1).at, now), hurry };
-}
+/** 지금의 단계. 언제 오는지는 앱 어디에서도 알려 주지 않는다: 택배는 설레야 하니까. */
+export const stageText = (order, now = Date.now()) => { const t = trackOf(order, now); return t.arrived ? '도착' : t.last.name; };

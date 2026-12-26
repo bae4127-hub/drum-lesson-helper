@@ -134,7 +134,7 @@ export function works({ gl, env, saved, sound, onchange }) {
   const spinning = t => t.mount && t.mount.seat.spin !== undefined && abs(t.mount.seat.spin) > 3 ? t.mount.seat : null;
 
   let hold = null; const fingers = new Map(); let pinch = null, orbit = null, work = null, grabLever = null;
-  function grab(t, x, y, id) { const p = t.mesh.position; unmount(t); hold = { thing: t, id, x, y, yaw: 0, tilt: 0, roll: 0, q0: upright(t), target: V(p.x, p.y + .05, p.z), v: V(), hx: x, hy: y }; t.body.wakeUp?.(); t.body.type = Body.DYNAMIC; onchange?.(); mark(); }
+  function grab(t, x, y, id) { if (pourer?.t === t) pourer = null; const p = t.mesh.position; unmount(t); hold = { thing: t, id, x, y, yaw: 0, tilt: 0, roll: 0, q0: upright(t), target: V(p.x, p.y + .05, p.z), v: V(), hx: x, hy: y }; t.body.wakeUp?.(); t.body.type = Body.DYNAMIC; onchange?.(); mark(); }
   function upright(t) { const e = new T.Euler().setFromQuaternion(t.mesh.quaternion, 'YXZ'), up = V(0, 1, 0).applyQuaternion(t.mesh.quaternion).y; return new T.Quaternion().setFromEuler(new T.Euler(up < -.3 && t.kind !== 'pot' ? PI : 0, t.wall && !t.wall.r ? round(e.y / PI) * PI : e.y, 0, 'YXZ')); }
   function down(id, x, y) {
     fingers.set(id, { x, y, x0: x, y0: y, t: time }); busy = 2;
@@ -233,6 +233,22 @@ export function works({ gl, env, saved, sound, onchange }) {
     else if (id === 'pen') { wall.paint(q.u, q.v, .006, [.015, .015, .017], 1); touch(t); }
   }
 
+  // ── 붓기 단추 ─────────────────────────────────────
+  // 도가니를 틀 위로 옮겨 기울인다. 손으로 기울일 때와 같은 셈으로 흘러나오고, 다 붓거나 그만두면 제자리로 돌아간다.
+  let pourer = null; const molten = () => things.find(t => t.kind === 'pot' && t.fluid && t.m > .02);
+  function pourStart() {
+    const t = molten(); if (!t || pourer) return; let { x, y, z } = t.mesh.position; if (hold?.thing === t) { hold = null; fingers.clear(); x = SPOT.fire[0]; y = .188; z = SPOT.fire[1]; onchange?.(); }
+    for (const q of things) if (q.plate && !q.plate.liquid && q !== hold?.thing && !q.mount && hypot(q.mesh.position.x - SPOT.mould[0], q.mesh.position.z - SPOT.mould[1]) < .16 && q.mesh.position.y < .06) { q.body.position.set(SPOT.mould[0] + .32, .09, SPOT.mould[1] + .17); q.body.velocity.setZero(); q.body.wakeUp(); } // 틀에 남아 있던 쇠는 옆에 내려놓는다
+    pourer = { t, home: V(x, y, z), at: t.mesh.position.clone(), leg: 0, tilt: 0 }; t.body.wakeUp(); view.to = STATIONS[0].x; mark();
+  }
+  function pourStep(dt) {
+    const P = pourer, { t } = P, over = V(SPOT.mould[0], .27, SPOT.mould[1]), high = .46, full = Math.atan((.123 - t.m / alloyOf(t.mix).rho / (PI * .060 ** 2)) / .064), way = P.leg === 0 ? V(P.home.x, high, P.home.z) : P.leg === 1 ? over.clone().setY(high) : P.leg === 2 ? over : P.leg === 3 ? over.clone().setY(high) : P.leg === 4 ? V(P.home.x, high, P.home.z) : P.home;
+    if (P.leg === 2) { if (t.m <= 0 || !t.fluid) P.leg = 3; else P.tilt = min(2.1, P.tilt + dt * (P.tilt > full - .1 ? .45 : 1.5)); } else P.tilt = max(0, P.tilt - dt * 9);
+    const gone = P.at.distanceTo(way), go = P.leg === 3 && P.tilt > .1 ? 0 : min(gone, dt * (P.leg === 5 ? .5 : 1.2)); if (go) P.at.add(way.clone().sub(P.at).multiplyScalar(go / gone)); if (gone < .004 && P.leg !== 2) { if (P.leg === 5) { pourer = null; t.body.velocity.setZero(); t.body.angularVelocity.setZero(); mark(); return; } if (P.leg !== 3 || P.tilt < .02) P.leg++; }
+    const to = P.at.clone(), a = P.tilt; if (a) to.z -= min(1, a / .6) * (.074 * cos(a) + .066 * sin(a) + .045); te.set(a, 0, 0, 'YXZ'); tq.setFromEuler(te); steer(t, to, tq, dt); busy = 2;
+  }
+  const pourStop = () => { if (pourer) { if (pourer.leg < 3) pourer.leg = pourer.leg < 1 ? 5 : 3; mark(); } };
+
   // ── 한 장면 ───────────────────────────────────────
   const tq = new T.Quaternion(), te = new T.Euler(), tv = V();
   function sync(t) { if (t.mount) placeMounted(t); else if (t.live) { t.mesh.position.copy(t.body.position); t.mesh.quaternion.copy(t.body.quaternion); } }
@@ -264,7 +280,7 @@ export function works({ gl, env, saved, sound, onchange }) {
     blaze.position.set(SPOT.fire[0], .30, SPOT.fire[1] + .02); blaze.intensity = clamp((hearth - 350) / 900) * .95 * (.93 + random() * .14);
     wheels.forEach((w, i) => { const to = turnTo[i]; w.spin += (to - w.spin) * (1 - exp(-dt * (w.thing ? 1.4 : 2.2))); if (abs(w.spin) < .02 && !to) w.spin = 0; if (w.spin) { w.turn += w.spin * dt; w.table.rotation.y = -w.turn; on = true; sound.loop('spin', min(.35, w.spin / 90), .2); } });
     if (last.thing?.wall && last.thing.wall.cure < 1) { const w = last.thing.wall; w.cure = min(1, w.cure + dt / 14); on = true; if (random() < dt * 4) steam(last.position.x + (random() - .5) * .3, .19, last.position.z, 1); if (w.cure === 1) { w.gl.fill(0); w.ver++; touch(last.thing); } }
-    if (hold) { carry(dt); on = true; } if (work && gear) { rubbing(dt); on = true; }
+    if (pourer) { pourStep(dt); on = true; } if (hold) { carry(dt); on = true; } if (work && gear) { rubbing(dt); on = true; }
     world.step(1 / 90, dt, 4);
     for (const t of things) { if (t.live && !t.mount && t.body.sleepState !== Body.SLEEPING) { on = true; if (t.body.position.y < FLOOR - 1) t.body.position.set(view.x, .3, .1); } }
     // 열
@@ -292,12 +308,12 @@ export function works({ gl, env, saved, sound, onchange }) {
 
   // ── 열고 닫기 ─────────────────────────────────────
   const pose = t => ({ p: t.mesh.position.toArray().map(v => +v.toFixed(4)), q: t.mesh.quaternion.toArray().map(v => +v.toFixed(4)), on: t.mount ? seats.indexOf(t.mount.seat) : undefined });
-  function save() { if (hold) release(); const out = []; for (const t of things) { if (t.plate?.liquid) freeze(t); } for (const t of [...things.filter(t => t.kind !== 'bead').slice(-40), ...things.filter(t => t.kind === 'bead').slice(-60)]) { const d = t.plate ? { k: 'plate', d: t.plate.save() } : t.wall ? { k: 'wall', d: t.wall.save() } : t.kind === 'bar' ? { k: 'bar', mix: t.mix, size: [...t.dims], coin: t.dims.coin } : t.kind === 'pot' ? { k: 'pot', mix: t.mix, m: t.m, T: round(t.T), solids: t.solids.map(s => ({ mix: s.mix, m: s.m })) } : t.kind === 'head' ? { k: 'head', r: t.r } : t.kind === 'bead' ? { k: 'bead', mix: t.mix, m: +t.m.toFixed(5) } : null; if (d) out.push({ ...d, ...pose(t) }); } return { v: 1, things: out, levers: { gap: levers.gap.v, size: levers.size.v }, view: STATIONS.reduce((a, s) => (abs(s.x - view.to) < abs(a - view.to) ? s.x : a), 0) }; }
+  function save() { if (pourer) { const { t, home } = pourer; pourer = null; t.body.position.set(home.x, home.y, home.z); t.body.quaternion.set(0, 0, 0, 1); t.body.velocity.setZero(); t.body.angularVelocity.setZero(); sync(t); } if (hold) release(); const out = []; for (const t of things) { if (t.plate?.liquid) freeze(t); } for (const t of [...things.filter(t => t.kind !== 'bead').slice(-40), ...things.filter(t => t.kind === 'bead').slice(-60)]) { const d = t.plate ? { k: 'plate', d: t.plate.save() } : t.wall ? { k: 'wall', d: t.wall.save() } : t.kind === 'bar' ? { k: 'bar', mix: t.mix, size: [...t.dims], coin: t.dims.coin } : t.kind === 'pot' ? { k: 'pot', mix: t.mix, m: t.m, T: round(t.T), solids: t.solids.map(s => ({ mix: s.mix, m: s.m })) } : t.kind === 'head' ? { k: 'head', r: t.r } : t.kind === 'bead' ? { k: 'bead', mix: t.mix, m: +t.m.toFixed(5) } : null; if (d) out.push({ ...d, ...pose(t) }); } return { v: 1, things: out, levers: { gap: levers.gap.v, size: levers.size.v }, view: STATIONS.reduce((a, s) => (abs(s.x - view.to) < abs(a - view.to) ? s.x : a), 0) }; }
   let ladle = null; for (const d of saved?.things ?? []) { try { let t; if (d.k === 'plate') t = makePlate(Plate.load(d.d)); else if (d.k === 'wall') t = makeWall(Wall.load(d.d)); else if (d.k === 'bar') t = makeBar(d.mix, Object.assign([...d.size], d.coin ? { coin: true } : {})); else if (d.k === 'head') t = makeHead(d.r); else if (d.k === 'bead') t = makeBead(d.mix, d.m, AIR); else if (d.k === 'pot') { t = ladle = makePot(d); d.solids?.forEach(s => t.solids.push({ ...s, T: AIR, mesh: (() => { const m = bar(s.mix, [.03, .014, .05]); m.position.set((random() - .5) * .04, .03 + random() * .05, (random() - .5) * .04); t.bowl.add(m); return m; })() })); } if (!t) continue; if (!d.p.every(Number.isFinite)) continue; t.body.quaternion.set(...d.q); add(t, ...d.p); if (t.plate) { t.plate.hot = t.plate.heat().hot; if (t.plate.ink.length) drawInk(t); } sync(t); if (d.on >= 0) mount(t, seats[d.on]); } catch { /* 읽을 수 없는 물건 하나 때문에 작업장 전체가 막히지 않게 한다 */ } }
   if (!ladle) add(makePot(), SPOT.fire[0], .188, SPOT.fire[1]); dirty = false; look();
 
   return { scene, camera, step, paint, down, move, up, stow, save, view,
-    get hand() { return gear?.id ?? null; }, get held() { return hold?.thing ?? null; }, get dirty() { return dirty; }, clean() { dirty = false; }, get things() { return things; }, get levers() { return levers; }, get rack() { return rack; },
+    get pour() { return pourer ? 'on' : molten() ? 'ready' : null; }, tip() { if (pourer) pourStop(); else pourStart(); }, get hand() { return gear?.id ?? null; }, get held() { return hold?.thing ?? null; }, get dirty() { return dirty; }, clean() { dirty = false; }, get things() { return things; }, get levers() { return levers; }, get rack() { return rack; },
     take: id => { const it = rack.filter(r => r.tool === id).sort((a, b) => abs(a.home.x - view.to) - abs(b.home.x - view.to))[0]; if (it) take(it); }, station(x) { view.to = x; view.pan.set(0, 0, 0); view.az = 0; view.el = 33; view.zoom = 1; busy = 2; },
     turn(dx, dy) { if (!hold) return; const t = hold.thing; if (t.kind === 'pot') { hold.roll = clamp(hold.roll - dx * .012, -2.6, 2.6); hold.tilt = clamp(hold.tilt + dy * .012, -2.2, 2.2); } else { hold.yaw += dx * .012; hold.tilt += dy * .018; } busy = 2; },
     settle() { if (hold && hold.thing.kind !== 'pot') { hold.tilt = round(hold.tilt / PI) * PI; } }, discard(t) { drop(t); }, removeHeld() { const t = hold?.thing; if (t) { hold = null; drop(t); onchange?.(); } return t; }, letGo() { fingers.clear(); pinch = orbit = grabLever = tap = null; if (work) endWork(true); if (hold) release(); },

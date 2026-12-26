@@ -1,6 +1,9 @@
 // 메트로놈: 액정, 다이얼, 시작. 나머지는 ⋯ 안에 있다.
 import { h, s, icon, sheet, field, stepper, toggle, choices, line, head as bar } from './dom.js';
-import { CLICK_LIST, preview } from '../audio.js';
+import { CLICK_LIST } from '../audio.js';
+import { preview, soundName, soundId, mySnares } from '../clicks.js';
+import { product, shopPhoto } from '../gear.js';
+import { headOf } from '../store.js';
 import { clampBpm, BPM_MIN, BPM_MAX, MAX_BEATS, resizeAccents, tapTempo } from '../sequencer.js';
 import { clock } from '../time.js';
 import { lcd, CELLS, cellOf, noteIcon, digits } from './lcd.js';
@@ -61,13 +64,16 @@ function mainPage(app) {
   } }, 'TAP');
   const main = h('button', { class: 'btn go', 'aria-label': '시작', onclick: () => practice.toggle() });
 
-  const title = h('span', { class: 'what' }), time = h('b', { class: 'elapsed' }), notes = h('p', { class: 'sub notes' });
+  // 타이머는 멈춰도 그대로다. 옆의 초기화를 눌러 정산해야 0으로 돌아간다
+  const title = h('span', { class: 'what' }), time = h('b', { class: 'elapsed', role: 'timer', 'aria-label': '쌓인 연습 시간' }), reset = h('button', { class: 'reset', onclick: () => practice.settle() }, '초기화'), notes = h('p', { class: 'sub notes' });
   const menu = h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: () => moreSheet(app, draw) }, icon('more'));
 
   function tick() {
     const sec = practice.elapsed, { timer } = r(), on = practice.running;
     title.textContent = on || practice.taskId || practice.songId ? practice.title : '';
-    time.textContent = on ? clock(timer.on ? Math.max(0, timer.minutes * 60 - sec) : sec) : '';
+    time.textContent = clock(practice.total);
+    reset.classList.toggle('off', practice.total < 1); reset.disabled = practice.total < 1;
+    if (timer.on) notes.textContent = noteText(on ? `${clock(Math.max(0, timer.minutes * 60 - sec))} 뒤에 멈춤` : `${timer.minutes}분 뒤에 멈춤`);
     if (main.dataset.on === String(on)) return;
     main.dataset.on = String(on);
     main.setAttribute('aria-label', on ? '멈추기' : '시작');
@@ -76,10 +82,13 @@ function mainPage(app) {
     if (!on) screen.stop();
   }
   function draw() {
-    const c = r();
     screen.draw(); drawBpm();
-    notes.textContent = [c.timer.on && `타이머 ${c.timer.minutes}분`, c.countIn && `예비박 ${c.countIn}마디`, c.gap.on && `묵음 ${c.gap.play}:${c.gap.mute}`, c.random.on && `무작위 쉼 ${c.random.percent}%`].filter(Boolean).join(' · ');
+    notes.textContent = noteText();
     tick();
+  }
+  function noteText(stop) {
+    const c = r();
+    return [stop, c.countIn && `예비박 ${c.countIn}마디`, c.gap.on && `묵음 ${c.gap.play}:${c.gap.mute}`, c.random.on && `무작위 쉼 ${c.random.percent}%`].filter(Boolean).join(' · ');
   }
   draw();
 
@@ -93,8 +102,8 @@ function mainPage(app) {
   } };
 
   return h('div', { class: 'page metro metro-main' },
-    h('header', { class: 'hero top' }, h('h1', { class: 'sr' }, '메트로놈'), title, time, menu),
-    h('div', { class: 'glass' }, screen.el), notes,
+    h('header', { class: 'hero top' }, h('h1', { class: 'sr' }, '메트로놈'), title, menu),
+    h('div', { class: 'glass' }, screen.el), h('div', { class: 'timer' }, time, reset, notes),
     h('div', { class: 'wheel' }, dial, main,
       h('button', { class: 'nudge minus', 'aria-label': '1 느리게', onclick: () => setBpm(r().bpm - 1) }, '‹'),
       h('button', { class: 'nudge plus', 'aria-label': '1 빠르게', onclick: () => setBpm(r().bpm + 1) }, '›'), tap));
@@ -109,8 +118,8 @@ function moreSheet(app, onclose) {
       practice.taskId && h('div', { class: 'lines' }, line('자유 연습으로 바꾸기', '', () => { practice.taskId = null; close(); })),
       h('div', { class: 'lines' }, line('재생목록', '', leave('list')), line('연습 모드', '', leave('train')), line('튜너', '', leave('tuner'))),
       h('div', { class: 'lines' },
-        line('소리', CLICK_LIST.find(x => x.id === c().sound)?.name, over(soundSheet)),
-        line('타이머', c().timer.on ? `${c().timer.minutes}분` : '', over(timerSheet)),
+        line('소리', soundName(app.state, c().sound), over(soundSheet)),
+        line('정한 시간에 멈추기', c().timer.on ? `${c().timer.minutes}분` : '', over(timerSheet)),
         line('예비박과 쉼', '', over(toolSheet))),
       h('div', { class: 'lines' },
         line('색으로 보기', '', () => { close(); colorView(app); }), line('무대 화면', '', () => { close(); stageView(app); }),
@@ -159,17 +168,21 @@ function beatSheet(app, onclose) {
 
 function timerSheet(app, onclose) {
   const t = () => app.state.rhythm.timer;
-  sheet('타이머', () => {
+  sheet('정한 시간에 멈추기', () => {
     const time = stepper('시간', t().minutes, { min: 1, max: 120, unit: '분', onchange: minutes => app.setRhythm({ timer: { ...t(), minutes } }) });
     time.hidden = !t().on;
-    return [toggle('시간이 되면 멈추기', t().on, on => { app.setRhythm({ timer: { ...t(), on } }); time.hidden = !on; }), time];
+    return [toggle('켜기', t().on, on => { app.setRhythm({ timer: { ...t(), on } }); time.hidden = !on; }), time];
   }, { onclose });
 }
 
 function soundSheet(app, onclose) {
-  const c = () => app.state.rhythm;
-  sheet('소리', () => [
-    choices('소리', CLICK_LIST, c().sound, sound => { app.setRhythm({ sound }); if (!app.practice.running) preview(sound, c().volume); }),
+  const { state } = app, c = () => app.state.rhythm, box = h('div', { class: 'stack' }), mine = mySnares(state);
+  const pick = sound => { app.setRhythm({ sound }); draw(); if (!app.practice.running) preview(state, sound, c().volume).catch(() => {}); };
+  /** 내 스네어는 지금 끼운 헤드의 소리로 센다 */
+  const row = g => { const p = product(g.id), on = c().sound === soundId(g); return h('button', { class: 'line gearline', 'aria-pressed': String(on), onclick: () => pick(soundId(g)) }, h('img', { src: shopPhoto(p, g.finish), alt: '', class: 'shot' }), h('span', { class: 'what' }, h('small', {}, p.brand), h('span', {}, p.name), h('small', {}, headOf(state, g)?.name ?? '기본 헤드')), on && icon('check', 20)); };
+  const draw = () => box.replaceChildren(...[choices('소리', CLICK_LIST, c().sound, pick), mine.length > 0 && h('h3', {}, '내 스네어'), mine.length > 0 && h('div', { class: 'lines' }, mine.map(row))].filter(Boolean));
+  draw();
+  sheet('소리', () => [box,
     field('크기', h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: c().volume, oninput: e => app.setRhythm({ volume: Number(e.target.value) }) })),
   ], { onclose });
 }
