@@ -64,17 +64,17 @@ const drumBox = (p, i) => ({
 });
 
 // ── 헤드: 납작한 종이 상자 ────────────────────────────
-const codeOf = (p, size) => (p.no ?? '').replace(/(B|TT|BD|HE|SK1-|-\d{2})(\d{2})/, (all, a, n) => all.slice(0, -n.length) + size);
-const use = size => (size >= 18 ? 'BASS BATTER' : size === 14 ? 'SNARE BATTER' : 'TOM BATTER');
+const codeOf = (p, size) => (p.no ?? '').replace(/(B|TT|BD|HE|CC|SK1-|-\d{2})(\d{2})/, (all, a, n) => all.slice(0, -n.length) + size);
+const use = (p, size) => (p.side === 'snare' ? 'SNARE SIDE' : p.side === 'tom' ? 'TOM RESONANT' : size >= 18 ? 'BASS BATTER' : size === 14 ? 'SNARE BATTER' : 'TOM BATTER');
 const BANDS = { G1: '#8e9096', G2: '#4f7fc4', UV1: '#2f3136', HD: '#8b8d93', HY: '#2c3fae', EM: '#d08a1b', EC: '#6d7178' };
 /** 에반스의 흰 스티커. 옆면까지 이어지므로 x0부터 그린다. */
 function evansLabel(g, x, y, w, h, p, size) {
-  const code = codeOf(p, size), band = BANDS[Object.keys(BANDS).find(k => code.includes(k) || p.name.toUpperCase().startsWith(k))] ?? '#8e9096', name = p.name.toUpperCase().replace(/ (COATED|CLEAR|WHITE).*$/, ''), u = w / 100, coat = /Clear|클리어/.test(p.name + p.film) ? 'CLEAR' : 'COATED';
+  const code = codeOf(p, size), band = BANDS[Object.keys(BANDS).find(k => code.includes(k) || p.name.toUpperCase().startsWith(k))] ?? '#8e9096', name = p.name.toUpperCase().replace(/ (COATED|CLEAR|WHITE).*$/, ''), u = w / 100, coat = /Clear|클리어/.test(p.name + p.film) ? 'CLEAR' : p.coat === '헤이지' ? 'HAZY' : 'COATED';
   g.save(); g.beginPath(); g.roundRect(x, y, w, h, 3 * u); g.clip(); g.fillStyle = '#f7f6f2'; g.fillRect(x, y, w, h); g.fillStyle = band; g.fillRect(x, y, w * .62, 14 * u);
   text(g, code, x + 7 * u, y + 9.5 * u, 4.2 * u, '#17181b', { weight: 500 }); text(g, name, x + 7 * u, y + 27 * u, 7.4 * u, '#111', { weight: 800, wide: 54 * u });
-  frame(g, x + 7 * u, y + 32 * u, 29 * u, 7 * u, .35); text(g, use(size), x + 9 * u, y + 37.2 * u, 3 * u, '#111', { weight: 500, wide: 25 * u }); rule(g, x + 38 * u, y + 35.5 * u, x + 94 * u, y + 35.5 * u, .35);
+  frame(g, x + 7 * u, y + 32 * u, 29 * u, 7 * u, .35); text(g, use(p, size), x + 9 * u, y + 37.2 * u, 3 * u, '#111', { weight: 500, wide: 25 * u }); rule(g, x + 38 * u, y + 35.5 * u, x + 94 * u, y + 35.5 * u, .35);
   const ply = p.ply ?? (/두 겹/.test(p.film) ? 2 : 1); [`${ply} PLY`, coat, `${size}"`].forEach((s, i) => { rule(g, x + (55 + i * 14) * u, y + 18 * u, x + (55 + i * 14) * u, y + 30 * u, .3); text(g, s, x + (57 + i * 14) * u, y + 26 * u, (i === 2 ? 5.4 : 3.2) * u, '#111', { weight: i === 2 ? 800 : 500, wide: 11 * u }); });
-  const say = [`${ply === 2 ? 'Two plies' : 'A single ply'} of film, ${coat.toLowerCase()} finish.`, `${size}-inch ${use(size).toLowerCase()} head.`]; say.forEach((s, i) => text(g, s, x + 7 * u, y + (46 + i * 5.4) * u, 2.8 * u, '#222', { weight: 400, wide: 58 * u }));
+  const say = [`${ply === 2 ? 'Two plies' : 'A single ply'} of film, ${coat.toLowerCase()} finish.`, `${size}-inch ${use(p, size).toLowerCase()} head.`]; say.forEach((s, i) => text(g, s, x + 7 * u, y + (46 + i * 5.4) * u, 2.8 * u, '#222', { weight: 400, wide: 58 * u }));
   g.strokeStyle = '#111'; g.lineWidth = .35; for (const r of [13, 9.5, 6, 2.6]) { g.beginPath(); g.arc(x + 80 * u, y + 56 * u, r * u, 0, 7); g.stroke(); } for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI; g.beginPath(); g.arc(x + (80 + cos(a) * 11.2) * u, y + (56 + sin(a) * 11.2) * u, .8 * u, 0, 7); g.stroke(); }
   text(g, 'IDEAL FOR', x + 34 * u, y + 63 * u, 2.6 * u, '#111', { align: 'center' }); ['ROCK', 'FUNK'].forEach((s, i) => { frame(g, x + (7 + i * 29) * u, y + 66 * u, 26 * u, 6.5 * u, .35); text(g, s, x + (20 + i * 29) * u, y + 70.8 * u, 3 * u, '#111', { align: 'center', weight: 500 }); });
   const t = p.tone ?? {}, pct = v => min(.9, max(.1, v)); [['ATTACK', 'DEFINED', 'BALANCED', .55 - (t.bright ?? 0) * .08], ['SUSTAIN', 'LONG', 'SHORT', t.len ? .8 : ply === 2 ? .55 : .3], ['TONE', 'BRIGHT', 'DARK', .5 - (t.bright ?? 0) * .1], ['DURABILITY', 'EXTENDED', 'AVERAGE', ply === 2 ? .25 : .6]].forEach(([s, a, b, v], i) => {
@@ -96,7 +96,7 @@ const HEADS = {
     side: (g, w, h) => { g.fillStyle = '#9b141e'; g.fillRect(0, 0, w, h); }, color: '#a91722' }),
   Remo: (p, size) => ({
     top: (g, w, h) => { g.fillStyle = '#f1f0ec'; g.fillRect(0, 0, w, h); const u = w / 100; g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); for (const [r, c] of [[60, '#e2e0da'], [50, '#f1f0ec'], [40, '#e2e0da'], [30, '#f1f0ec'], [20, '#e2e0da']]) { g.fillStyle = c; g.beginPath(); g.arc(88 * u, 90 * u, r * u, 0, 7); g.fill(); } g.restore(); g.fillStyle = '#17181a'; g.fillRect(0, 0, 9 * u, h); g.fillStyle = '#c0392b'; g.fillRect(9 * u, 0, 1.6 * u, h);
-      mark(g, 'Remo', 40 * u, 28 * u, 46 * u, 20 * u, '#17181a'); text(g, p.name.toUpperCase(), 17 * u, 58 * u, 4.6 * u, '#17181a', { weight: 800, wide: 74 * u }); text(g, `${size}"  ${use(size)}`, 17 * u, 66 * u, 3 * u, '#17181a', { weight: 500 }); g.fillStyle = '#fff'; g.fillRect(17 * u, 76 * u, 34 * u, 14 * u); frame(g, 17 * u, 76 * u, 34 * u, 14 * u, .3); bars(g, p.no, 19 * u, 78 * u, 30 * u, 7 * u); text(g, codeOf(p, size), 34 * u, 88.6 * u, 2.2 * u, '#111', { align: 'center', weight: 500 }); },
+      mark(g, 'Remo', 40 * u, 28 * u, 46 * u, 20 * u, '#17181a'); text(g, p.name.toUpperCase(), 17 * u, 58 * u, 4.6 * u, '#17181a', { weight: 800, wide: 74 * u }); text(g, `${size}"  ${use(p, size)}`, 17 * u, 66 * u, 3 * u, '#17181a', { weight: 500 }); g.fillStyle = '#fff'; g.fillRect(17 * u, 76 * u, 34 * u, 14 * u); frame(g, 17 * u, 76 * u, 34 * u, 14 * u, .3); bars(g, p.no, 19 * u, 78 * u, 30 * u, 7 * u); text(g, codeOf(p, size), 34 * u, 88.6 * u, 2.2 * u, '#111', { align: 'center', weight: 500 }); },
     edge: (g, w, h) => { g.fillStyle = '#17181a'; g.fillRect(0, 0, w, h); mark(g, 'Remo', w * .14, h * .5, w * .16, h * .52, '#f1f0ec'); text(g, `${p.name.toUpperCase()}  ${size}"`, w * .96, h * .64, h * .28, '#f1f0ec', { align: 'right', wide: w * .6 }); },
     side: (g, w, h) => { g.fillStyle = '#e6e4de'; g.fillRect(0, 0, w, h); }, color: '#f1f0ec' }),
   other: (p, size) => ({

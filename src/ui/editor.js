@@ -5,7 +5,7 @@ import { soundOf } from './stage.js';
 import * as N from '../notate.js';
 import { STAFF, strokes, meterOf, PatternSequencer } from '../pattern.js';
 import { unlock, now, stroke, Runner } from '../audio.js';
-import { beat } from '../clicks.js';
+import { beat, sound as tick } from '../clicks.js';
 import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 
 export const noSound = () => toast('소리 켜기 실패. 인터넷 확인 필요');
@@ -13,7 +13,7 @@ export const noSound = () => toast('소리 켜기 실패. 인터넷 확인 필�
 export const playNote = (app, drums = () => true) => (ev, out) => {
   if (ev.kind === 'hit') return drums() && stroke({ ...ev, tone: soundOf(app.state, ev.part) }, ev.time, out);
   const { sound, volume } = app.state.rhythm;
-  beat(app.state, out, sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
+  (app.practice.item ? beat : tick)(app.state, out, sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9)); // 들어 보기는 치는 것이 아니다
 };
 /** 기록하지 않고 들려준다. 끝나거나 멈추면 onend(끝까지 쳤는지)를 부른다. */
 export async function playScore(app, score, { bpm, loops = 1, countIn = true, through = play => play, onnote, onend }) {

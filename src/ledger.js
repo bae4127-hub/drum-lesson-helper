@@ -2,7 +2,7 @@
 import { dayKey, addDays, weekday } from './time.js';
 import { payFor } from './game.js';
 
-const KIND = [['work', /^(settle|practice):/], ['task', /^(pass|confirm|item):/], ['gift', /^box:/], ['buy', /^order:/], ['back', /^refund:/], ['theme', /^theme:/], ['shed', /^shed:/]];
+const KIND = [['work', /^(settle|practice):/], ['task', /^(pass|confirm|item):/], ['gift', /^(box|goal):/], ['buy', /^order:/], ['back', /^refund:/], ['theme', /^theme:/], ['shed', /^shed:/], ['firm', /^firm:/]];
 const FROM = { work: '연습', shed: '철물점', back: '주문 취소', buy: '악기점' };
 /** 기록 하나를 이름과 곁말로 나눈다: '악기점: Ludwig …' → Ludwig …, 악기점 / '연습 1시간 2분' → 연습, 1시간 2분 */
 export function readEntry(e) {

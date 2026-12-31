@@ -9,32 +9,43 @@
 .today-now .figure { font-size: 2.2rem; }
 .today-open { margin-bottom: -8px; }
 
-/* 요일 막대. 손가락 하나 너비(44px)가 나오도록 화면 가장자리까지 쓴다 */
-.wk { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -16px; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+/* 요일 막대. 손가락 하나 너비(44px)가 나오도록 화면 가장자리 가까이까지 쓴다. 왼쪽 칸(--axis)은 선의 이름 자리 */
+.wk { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .wk-head { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; }
 .wk-shown { display: grid; justify-items: center; min-height: 52px; padding: 0; border: 0; background: none; font-variant-numeric: tabular-nums; line-height: 1.35; }
 .wk-shown small { color: var(--hero-sub); font-size: .78rem; }
 .wk-shown span { display: flex; align-items: center; gap: 4px; padding-left: 20px; } /* 오른쪽 화살표만큼 밀어 가운데를 맞춘다 */
 .wk-shown b { font-weight: 600; font-size: 1.05rem; }
-.wk-plot { --tall: 132px; position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 8px; }
-.wk-day { display: grid; grid-template-rows: var(--tall) 26px; justify-items: center; align-items: end; min-width: 0; padding: 0; border: 0; background: none; font-size: .75rem; color: var(--hero-sub); }
-.wk-day i { width: min(22px, 56%); height: max(2px, var(--v) * 100%); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--on-hero) 46%, transparent); transition: height .35s cubic-bezier(.4, 0, .3, 1), background-color .3s, opacity .3s; }
+.wk-plot { --tall: 132px; --axis: 58px; position: relative; display: grid; grid-template-columns: var(--axis) minmax(0, 1fr); margin-top: 14px; }
+.wk-cols { grid-column: 2; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.wk-day { position: relative; display: grid; grid-template-rows: var(--tall) 30px; justify-items: center; align-items: end; min-width: 0; padding: 0; border: 0; background: none; font-size: .75rem; color: var(--hero-sub); }
+/* 고른 날은 칸 전체의 옅은 바탕, 오늘은 요일 글자의 동그라미. 둘은 서로 다른 표시다 */
+.wk-day::before { content: ""; position: absolute; inset: -8px max(1px, 8%) 0; border-radius: 10px; background: color-mix(in srgb, var(--on-hero) 13%, transparent); opacity: 0; transition: opacity .3s; }
+.wk-day[aria-pressed=true]::before { opacity: 1; }
+.wk-day i { position: relative; width: min(20px, 52%); height: max(2px, var(--v) * 100%); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--on-hero) 46%, transparent); transition: height .35s cubic-bezier(.4, 0, .3, 1), background-color .3s, opacity .3s; }
 .wk-day.full i { background: var(--gold); }
 .wk-day.none i { opacity: .45; }
 .wk-day:disabled { cursor: default; opacity: .4; }
 .wk-day:disabled i { visibility: hidden; }
-.wk-day.today { color: var(--on-hero); font-weight: 700; }
-.wk-plot.picked i:not(.wk-line) { opacity: .42; }
+.wk-cols.wk-dim i { opacity: .55; }
+.wk-cols.wk-dim .full i { opacity: .82; }
 .wk-day[aria-pressed=true] { color: var(--on-hero); font-weight: 700; }
-.wk-plot.picked .wk-day[aria-pressed=true] i { opacity: 1; }
+.wk-cols.wk-dim .wk-day[aria-pressed=true] i { opacity: 1; }
 .wk-day[aria-pressed=true]:not(.full) i { background: var(--on-hero); }
-.wk-day span { line-height: 26px; }
-.wk-line { position: absolute; left: 8px; right: 8px; bottom: calc(26px + var(--v) * var(--tall)); border-top: 1px solid color-mix(in srgb, var(--on-hero) 30%, transparent); pointer-events: none; transition: bottom .35s cubic-bezier(.4, 0, .3, 1); }
+.wk-day span { position: relative; width: 22px; height: 22px; margin: 4px 0; border-radius: 50%; line-height: 22px; text-align: center; }
+.wk-day.today span { background: var(--on-hero); color: var(--hero); font-weight: 700; }
+.wk-line { position: absolute; left: var(--axis); right: 4px; bottom: calc(30px + var(--v) * var(--tall)); margin-bottom: -.5px; border-top: 1px solid color-mix(in srgb, var(--on-hero) 34%, transparent); pointer-events: none; transition: bottom .35s cubic-bezier(.4, 0, .3, 1); }
 .wk-line.avg { border-top: 1px dashed var(--on-hero); opacity: .7; z-index: 1; }
-.wk-keys { display: flex; justify-content: center; align-items: center; gap: 20px; min-height: 44px; font-size: .78rem; color: var(--hero-sub); font-variant-numeric: tabular-nums; }
-.wk-key { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; color: inherit; }
-.wk-key::before { content: ""; width: 16px; border-top: 1px solid color-mix(in srgb, var(--on-hero) 45%, transparent); }
-.wk-key.avg::before { border-top: 1px dashed var(--on-hero); }
+.wk-lead { position: absolute; left: 0; top: -8px; width: var(--axis); height: calc(100% + 8px); overflow: visible; fill: none; stroke-width: 1; pointer-events: none; }
+.wk-lead .goal { stroke: color-mix(in srgb, var(--on-hero) 34%, transparent); }
+.wk-lead .avg { stroke: color-mix(in srgb, var(--on-hero) 70%, transparent); }
+/* 선의 이름: 선의 왼쪽 끝에. 누르는 곳은 44px */
+.wk-tag { position: absolute; left: 0; width: calc(var(--axis) - 7px); min-height: 34px; display: grid; align-content: center; justify-items: end; padding: 0; border: 0; background: none; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25; transition: bottom .35s cubic-bezier(.4, 0, .3, 1); }
+.wk-tag > span { display: grid; justify-items: end; }
+.wk-tag small { color: var(--hero-sub); font-size: .66rem; }
+.wk-tag b { font-size: .7rem; font-weight: 600; letter-spacing: -.03em; }
+.wk-tag.goal { min-height: 44px; min-width: 44px; z-index: 2; }
+.wk-tag.avg { pointer-events: none; }
 
 /* 할 일 */
 .tasks .ask { margin-bottom: 14px; }
@@ -70,16 +81,64 @@
 .today-goal > input:not(.hidden) { width: 3.2em; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: center; color: var(--ink); font-size: 1.06rem; font-variant-numeric: tabular-nums; }
 .today-goal > input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
 
-/* 임시 해제 */
-.today-trial { justify-self: center; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--muted); font-size: .84rem; }
-.today-hold { position: relative; overflow: hidden; min-height: 58px; border: 1px solid var(--line); border-radius: var(--r); background: none; font-weight: 600; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.today-hold i { position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 34%, transparent); transform: scaleX(0); transform-origin: left; }
-.today-hold span { position: relative; }
+/* 목표 달성 성과금: 오늘 화면의 단추와 표시 */
+.bonus-slot:empty { display: none; }
+.bonus-slot { display: grid; padding-bottom: 14px; }
+.bonus-call { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 8px 18px; border: 0; border-radius: var(--r); background: var(--gold); color: var(--on-gold); }
+.bonus-call small { color: inherit; font-weight: 500; }
+.bonus-call b { font-weight: 600; font-size: 1.06rem; white-space: nowrap; }
+.bonus-mark { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: .875rem; font-weight: 600; }
+.bonus-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+#tabs button.bonus-due { position: relative; }
+#tabs button.bonus-due::after { content: ""; position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--surface); }
 
+/* 축하 화면: 늘 밤하늘. 테마의 어두운 값을 쓴다 */
+.bonus { --bn-sky: color-mix(in oklab, var(--bn-hero) 34%, #05060a); position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: calc(var(--notch) + 6px) calc(20px + env(safe-area-inset-right, 0px)) calc(20px + var(--safe)) calc(20px + env(safe-area-inset-left, 0px)); background: var(--bn-sky); color: var(--bn-ink); overflow: hidden; overscroll-behavior: contain; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; text-align: center; }
+.bonus[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; animation: appear .3s ease-out; }
+.bonus::backdrop { background: var(--bn-sky); }
+.bonus-sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bonus-shut { position: absolute; top: calc(var(--notch) + 6px); right: calc(8px + env(safe-area-inset-right, 0px)); z-index: 1; color: var(--bn-sub); }
+.bonus:focus, .bonus:focus-visible { outline: none; }
+.bonus :focus-visible { outline-color: var(--bn-gold); }
+.bonus-mid { position: relative; align-self: center; display: grid; justify-items: center; gap: 12px; text-shadow: 0 0 18px var(--bn-sky), 0 0 6px var(--bn-sky); font-variant-numeric: tabular-nums; }
+.bonus-mid > * { animation: bonus-in .5s cubic-bezier(.3, 0, .2, 1) both; }
+.bonus-mid h2 { font-size: min(2.5rem, 10vw, 11vh); line-height: 1.2; font-weight: 600; letter-spacing: -.03em; animation-delay: .3s; }
+.bonus-hail { color: var(--bn-gold); font-weight: 600; font-size: 1.15rem; animation-delay: .15s !important; }
+.bonus-time { color: var(--bn-sub); font-weight: 300; font-size: 1.5rem; animation-delay: .5s !important; }
+.bonus-label { color: var(--bn-sub); font-weight: 500; }
+.bonus-foot { position: relative; align-self: end; width: min(100%, 420px); min-height: 58px; display: grid; }
+.bonus-go { min-height: 58px; border: 0; border-radius: var(--r); background: var(--bn-gold); color: var(--bn-on-gold); font-weight: 600; font-size: 1.12rem; animation: bonus-in .5s cubic-bezier(.3, 0, .2, 1) .7s both; }
+.bonus.landed .bonus-go { animation-delay: 0s; }
+.bonus.rolling .bonus-mid > *, .bonus.landed .bonus-mid > * { animation-duration: .18s; }
+.bonus.now * { animation-delay: 0s !important; }
+@keyframes bonus-in { from { opacity: 0; translate: 0 12px; } }
+
+/* 릴: 위아래 숫자가 살짝 보이는 둥근 창 */
+.bonus-sum { font-size: min(4.6rem, 16.5vw, 19vh); font-weight: 300; line-height: 1; text-shadow: none; animation-name: appear !important; } /* 창에 잘린 그림자는 네모로 보인다 */
+.bonus-sum > span { position: relative; display: flex; align-items: center; justify-content: center; padding: 0 .16em; }
+/* 가운데 줄을 두 가는 선이 잡는다. 서면 사라진다 */
+.bonus-sum > span::before, .bonus-sum > span::after { content: ""; position: absolute; left: -.1em; right: -.1em; top: .3em; height: 1px; background: color-mix(in srgb, var(--bn-gold) 55%, transparent); transition: opacity .3s; }
+.bonus-sum > span::after { top: auto; bottom: .3em; }
+.bonus.landed .bonus-sum > span::before, .bonus.landed .bonus-sum > span::after { opacity: 0; }
+.bonus-reel { display: block; width: .61em; height: 1.9em; overflow: hidden; font-weight: inherit; -webkit-mask-image: linear-gradient(transparent 6%, #0006 24%, #000 35%, #000 65%, #0006 76%, transparent 94%); mask-image: linear-gradient(transparent 6%, #0006 24%, #000 35%, #000 65%, #0006 76%, transparent 94%); }
+.bonus-reel > span { display: block; will-change: transform; }
+.bonus-reel i { display: block; height: 1.2em; line-height: 1.2em; font-style: normal; }
+.bonus-reel.fast > span { filter: blur(.022em); }
+.bonus-sum em { font-style: normal; width: .26em; }
+.bonus-sum small { align-self: center; margin-left: .28em; padding-top: .9em; color: var(--bn-sub); font-size: .32em; font-weight: 500; }
+.bonus.landed .bonus-reel { -webkit-mask-image: linear-gradient(transparent 17%, #000 20%, #000 80%, transparent 83%); mask-image: linear-gradient(transparent 17%, #000 20%, #000 80%, transparent 83%); }
+.bonus.landed .bonus-sum > span { color: var(--bn-gold); scale: 1.18; filter: drop-shadow(0 0 .22em color-mix(in srgb, var(--bn-gold) 45%, transparent)); animation: bonus-land .7s cubic-bezier(.2, .9, .3, 1); }
+.bonus-label { margin-bottom: 4px; }
+@keyframes bonus-land { 0% { scale: 1; } 30% { scale: 1.3; } 62% { scale: 1.13; } 100% { scale: 1.18; } }
+
+@media (max-width: 389px) { .wk { margin: 0 -14px; } .wk-plot { --axis: 46px; } } /* 좁으면 시간이 두 줄로 접힌다 */
 @media (orientation: landscape) and (max-height: 520px) {
-  .today .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
+  .today .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 28px; }
   .today .hero .top { grid-column: 1 / -1; }
   .today .wk { margin: 0; }
   .today-all .figure { font-size: min(3.4rem, 6.4vw); }
+  .today-times { gap: 10px; padding: 6px 0 14px; }
   .wk-plot { --tall: 110px; }
 }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) { .wk-plot { --axis: 46px; } }
+@media (prefers-reduced-motion: reduce) { .bonus, .bonus * { animation: none !important; } }

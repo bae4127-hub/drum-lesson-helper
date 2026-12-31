@@ -4,12 +4,12 @@ import { drawScore } from './score.js';
 import { soundOf } from './stage.js';
 import { machine } from './machine.js';
 import { noSound } from './editor.js';
-import { PART_OF, isDrum, product } from '../gear.js';
+import { PART_OF, product } from '../gear.js';
 import { ITEMS, STEPS, GROUPS, KINDS, findItem, scoreOf } from '../course.js';
 import { ARTICLES, findArticle } from '../articles.js';
 import { strokes, kit, PatternSequencer, STAFF, snareLine, kitLine } from '../pattern.js';
 import { unlock, now, stroke, Runner } from '../audio.js';
-import { beat } from '../clicks.js';
+import { beat, giveOut, sound as tick } from '../clicks.js';
 import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 import * as S from '../store.js';
 import { spell } from '../time.js';
@@ -74,12 +74,12 @@ const playNote = (app, drums, clicks = true) => (ev, out) => {
   if (ev.kind === 'hit') return drums() && stroke({ ...ev, tone: soundOf(app.state, ev.part) }, ev.time, out);
   if (!clicks && !ev.counting) return;
   const { sound, volume } = app.state.rhythm;
-  beat(app.state, out, sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
+  (app.practice.item ? beat : tick)(app.state, out, sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9)); // 들어 보기는 치는 것이 아니다
 };
-/** 연습으로 친 만큼 내 북의 헤드가 닳는다. */
+/** 연습으로 친 만큼 내 북과 카우벨이 닳는다. 찢어진 것은 울리지 않으니 세지 않는다. */
 function wear(app, part) {
-  const own = app.state.setup.find(x => PART_OF[product(S.gearOf(app.state, x.uid)?.id)?.kind] === part);
-  if (own && isDrum(product(S.gearOf(app.state, own.uid).id))) S.countHits(app.state, own.uid);
+  const own = app.state.setup.map(x => S.gearOf(app.state, x.uid)).find(g => PART_OF[product(g?.id)?.kind] === part && !S.isBroken(app.state, g));
+  if (own && S.countHits(app.state, own.uid)) giveOut(app.state, own.uid);
 }
 /** 기록하지 않고 들려준다. 다시 부르면 멈춘다. */
 async function listen(app, score, { bpm, loops = 2, countIn = true, clicks = true, through = play => play, onend }) {

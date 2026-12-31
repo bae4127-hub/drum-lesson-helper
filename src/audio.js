@@ -1,4 +1,6 @@
 // 드럼 소리는 실제 드럼을 녹음한 것이다(sounds/출처.md). 전자음 두 가지만 합성한다.
+import { airOf, chatter } from './tone.js';
+
 let ctx = null, master = null, loading = null, more = null;
 const buffers = {};
 const RATE = 48000; // 아이폰이 소리를 내는 빠르기. 여기에 맞춰 풀어 두면 치는 순간 다시 계산하지 않아 높은 소리가 흐려지지 않는다
@@ -25,19 +27,20 @@ const KIT = {
   splash: { takes: 3, level: -9, lane: 'metal', pan: 0 },
   china: { takes: 3, level: -10.5, lane: 'metal', pan: .4 },
   cowbell: { takes: 4, level: -8.5, lane: 'metal', pan: .1 },
+  tonk: { up: [.5, .8], takes: 3 }, // 메트로놈이 치는 카우벨
 };
 const PART = { hihat: 'hat', tom1: 'tom', tom2: 'floor' }; // 악보에서 쓰는 이름과 다른 것
 const ART = { snare: ['cross', 'rimshot', 'buzz'], hihat: ['half', 'open'], ride: ['bell'] };
 const name = (key, layer, i) => `${key}-${layer}${'abcd'[i]}`;
 /** 소리마다 하나씩은 먼저(wav), 나머지는 뒤에서 여섯 개씩(flac) 불러온다. */
-const FIRST = 'kick-1a snare-0a snare-2a snare-4a cross-0a rimshot-0b buzz-0a hat-1a half-1a open-1a pedal-0a ride-1a bell-0a crash-1a splash-0a china-0a tom-1a floor-1a cowbell-0a cowbell-0b'.split(' ');
+const FIRST = 'kick-1a snare-0a snare-2a snare-4a cross-0a rimshot-0b buzz-0a hat-1a half-1a open-1a pedal-0a ride-1a bell-0a crash-1a splash-0a china-0a tom-1a floor-1a cowbell-0a cowbell-0b tonk-0a tonk-1a tonk-2a'.split(' ');
 const REST = Object.entries(KIT).flatMap(([key, k]) => Array.from({ length: (k.up?.length ?? 0) + 1 }, (_, l) => Array.from({ length: k.takes }, (_, i) => name(key, l, i)))).flat().filter(n => !FIRST.includes(n));
 
-/** 메트로놈 소리: [강박, 나머지]. 숫자는 재생 속도(음높이). */
+/** 메트로놈 소리. 전자음은 [강박의 높이, 나머지의 높이, 모양, 크기], 카우벨은 녹음을 다듬어 친다(clicks.js). */
 const CLICKS = {
   beep: { name: '전자음', tone: [1500, 1000, 'square', 0.35] },
   pulse: { name: '낮은 전자음', tone: [660, 440, 'triangle', 1] },
-  cowbell: { name: '카우벨', hi: ['cowbell-0a', 1.12], lo: ['cowbell-0b', 0.92], len: 0.3 },
+  cowbell: { name: '카우벨' },
 };
 export const CLICK_LIST = Object.entries(CLICKS).map(([id, c]) => ({ id, name: c.name }));
 
@@ -110,8 +113,8 @@ function hall() {
   return out;
 }
 /** 음색(높은 소리와 낮은 소리의 dB, 자리)은 칠 때마다 만들지 않고 길마다 한 번만 만들어 함께 쓴다. */
-function strip(lane, { bright = 0, body = 0, pan = 0 }) {
-  const key = `${bright.toFixed(1)}|${body.toFixed(1)}|${pan.toFixed(2)}`, kept = lane.strips ??= new Map();
+function strip(lane, { bright = 0, body = 0, pan = 0, buzz = 0 }) {
+  const key = `${bright.toFixed(1)}|${body.toFixed(1)}|${pan.toFixed(2)}|${buzz.toFixed(1)}`, kept = lane.strips ??= new Map();
   if (kept.has(key)) return kept.get(key);
   let into = lane;
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(into); into = p; }
@@ -120,18 +123,28 @@ function strip(lane, { bright = 0, body = 0, pan = 0 }) {
     const eq = ctx.createBiquadFilter();
     eq.type = type; eq.frequency.value = frequency; eq.gain.value = amount; eq.connect(into); into = eq;
   }
+  if (buzz) { const crack = ctx.createWaveShaper(); crack.curve = new Float32Array(8193).map((_, i) => chatter(i / 4096 - 1, buzz, .35)); crack.connect(into); into = crack; } // 금 간 카우벨
   kept.set(key, into);
   return into;
 }
 
 // ── 치기 ──────────────────────────────────────────────
-/** 녹음 하나를 낸다. len은 울림의 길이(초). 울림을 잡는 함수를 돌려준다: (언제, 얼마나 빨리) */
-function sample(out, id, t, gain, { rate = 1, len = 0, ...tone } = {}) {
+/** 하피와 닳은 카우벨이 바꾸는 것은 치는 순간이 아니라 그 뒤라서, 칠 때마다 따로 만들어 여운만 다듬는다: 높은 소리(air, dB)와 잦아드는 빠르기(ring, dB/초) */
+function tail(t, { ring, air, hz }, into) {
+  const eq = ctx.createBiquadFilter(), g = ctx.createGain(), most = Math.min(5, Math.max(-30, ring)); // 늘릴 때는 5dB까지. 더 키우면 녹음의 잡음이 들린다
+  eq.type = 'highshelf'; eq.frequency.value = hz; eq.gain.setValueAtTime(0, t); eq.gain.setTargetAtTime(air, t + .005, .012);
+  g.gain.setValueAtTime(1, t + .03); if (most) g.gain.exponentialRampToValueAtTime(10 ** (most / 20), t + .03 + most / ring);
+  eq.connect(g).connect(into);
+  return eq;
+}
+/** 녹음 하나를 낸다. len은 울림의 길이(초), low는 갈아 끼운 하피나 닳은 카우벨의 몫(tone.js). 울림을 잡는 함수를 돌려준다: (언제, 얼마나 빨리) */
+function sample(out, id, t, gain, { rate = 1, len = 0, low = null, ...tone } = {}) {
   const src = ctx.createBufferSource(), g = ctx.createGain(), at = Math.round(Math.max(t, ctx.currentTime) * ctx.sampleRate) / ctx.sampleRate; // 표본 사이에서 시작하면 높은 소리가 무뎌진다
   src.buffer = buffers[id];
   src.playbackRate.value = rate;
   g.gain.setValueAtTime(gain, at);
-  src.connect(g).connect(strip(out, tone));
+  if (low) { src.playbackRate.setValueAtTime(rate * low.bend, at); src.playbackRate.setTargetAtTime(rate, at + .01, .04); }
+  src.connect(g).connect(low ? tail(at, low, strip(out, tone)) : strip(out, tone));
   src.start(at);
   if (len) { g.gain.setTargetAtTime(0, at + len * .4, len * .22); src.stop(at + len * 1.8); }
   return (when = ctx.currentTime, quick = .028) => { const w = Math.max(when, at); g.gain.cancelScheduledValues(w); g.gain.setTargetAtTime(0, w, quick); src.stop(w + quick * 9); };
@@ -150,10 +163,15 @@ function tone(out, t, f, type, gain) {
 
 const LEVEL_GAIN = [0, 0.3, 0.62, 1];
 export function click(out, id, t, level, volume) {
-  const c = CLICKS[id] ?? CLICKS.beep, gain = LEVEL_GAIN[level] * volume, hi = level === 3;
-  if (c.tone) return tone(out, t, c.tone[hi ? 0 : 1], c.tone[2], gain * c.tone[3]);
-  const [file, rate] = hi ? c.hi : c.lo;
-  sample(out, file, t, gain * .5, { rate, len: c.len });
+  const [hi, lo, shape, gain] = (CLICKS[id]?.tone ?? CLICKS.beep.tone);
+  tone(out, t, level === 3 ? hi : lo, shape, LEVEL_GAIN[level] * volume * gain);
+}
+/** 박 소리로 다듬을 녹음을 고른다. [이름, 녹음] */
+export function recording(key, force) { const id = take(key, force); return [id, buffers[id]]; }
+/** 다듬어 둔 박 소리를 표본의 자리에 꼭 맞춰 낸다. */
+export function tick(out, data, rate, t, gain) {
+  const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(data, rate); g.gain.value = gain; src.connect(g).connect(out);
+  src.start(Math.round(Math.max(t, ctx.currentTime) * ctx.sampleRate) / ctx.sampleRate);
 }
 
 const last = {};
@@ -169,9 +187,9 @@ let ringing = []; // 아직 울리는 열린 하이햇
 /** 악보의 한 음을 주법과 세기에 맞는 녹음으로 친다. force는 세기(0~1.1). 울림을 잡는 함수를 돌려준다. */
 export function stroke({ part, art, force = 0.7, hand, len, tone = null }, t = ctx.currentTime, out = master) {
   const key = ART[part]?.includes(art) ? art : PART[part] ?? part, k = KIT[key], hat = part === 'hihat' || part === 'pedal', weak = hand === 'L' && k.lane === 'snare';
-  const { rate = 1, ...color } = OWN[key]?.(tone ?? {}) ?? tone ?? { pan: k.pan };
+  const { rate = 1, low, ...color } = OWN[key]?.(tone ?? {}) ?? tone ?? { pan: k.pan };
   if (hat) { for (const stop of ringing) stop(t, art === 'open' || art === 'half' ? .07 : .022); ringing = []; } // 닫으면 울리던 것이 잡힌다
-  const stop = sample(out.kit?.[k.lane] ?? out, take(key, force), t, 10 ** (k.level / 20) * force ** 1.5 * (.95 + Math.random() * .1), { ...color, rate: rate * (weak ? .988 : 1) }); // 왼손은 조금 다른 자리를 친다
+  const stop = sample(out.kit?.[k.lane] ?? out, take(key, force), t, 10 ** (k.level / 20) * force ** 1.5 * (.95 + Math.random() * .1), { ...color, low: low && { ...low, air: airOf(low, force) }, rate: rate * (weak ? .988 : 1) }); // 왼손은 조금 다른 자리를 친다
   if (hat && key !== 'hat' && key !== 'pedal') ringing.push(stop); else if (len) stop(t + len);
   return stop;
 }
@@ -183,7 +201,7 @@ const OWN = {
 
 /** 셈해서 만든 소리(놀이방)를 낸다. 울림을 잡는 함수를 돌려준다. */
 const wrapped = new WeakMap();
-const bufferOf = data => { let b = wrapped.get(data); if (!b) { b = ctx.createBuffer(1, data.length, 44100); b.copyToChannel(data, 0); wrapped.set(data, b); } return b; };
+const bufferOf = (data, rate = 44100) => { let b = wrapped.get(data); if (!b) { b = ctx.createBuffer(1, data.length, rate); b.copyToChannel(data, 0); wrapped.set(data, b); } return b; };
 export function sing(data, gain = 1, { rate = 1, bright = 0, t = 0, out = master } = {}) {
   const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufferOf(data); src.playbackRate.value = rate; g.gain.value = gain;
   let end = src.connect(g); if (bright) { const eq = ctx.createBiquadFilter(); eq.type = 'highshelf'; eq.frequency.value = 2600; eq.gain.value = bright; end = end.connect(eq); }
@@ -196,9 +214,9 @@ export function drone(data) {
   return (level, hold = .15) => { const t = ctx.currentTime; if (level === null) { g.gain.setTargetAtTime(0, t, .05); return src.stop(t + .4); } g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(level * .6, t, .03); g.gain.setTargetAtTime(0, t + hold, .09); };
 }
 
-const LOOKAHEAD = 0.1, TICK_MS = 25;
+const LOOKAHEAD = 0.2, TICK_MS = 25;
 
-/** 오디오 시계에 0.1초 앞까지 소리를 예약하고, 화면에는 소리가 나는 순간에 알린다. */
+/** 오디오 시계에 0.2초 앞까지 소리를 예약하고, 화면에는 소리가 나는 순간에 알린다. */
 export class Runner {
   constructor(sequencer, { play, onEvent, onEnd }) {
     Object.assign(this, { sequencer, play, onEvent, onEnd });
@@ -218,25 +236,24 @@ export class Runner {
   ahead(sec) { this.#fill(sec); }
 
   #fill(ahead = LOOKAHEAD) {
-    const seq = this.sequencer;
-    if (seq.nextTime < ctx.currentTime - 0.05) seq.shiftTo(ctx.currentTime + 0.05);
-    while (!seq.done && seq.nextTime < ctx.currentTime + ahead) {
+    const seq = this.sequencer, now = ctx.currentTime;
+    while (!seq.done && seq.nextTime < now + ahead) {
       const ev = seq.next();
       if (!ev) break; // 프로그램이 끝났다
-      this.play(ev, this.out);
-      this.queue.push(ev);
+      this.queue.push(ev); // 소리가 탈이 나도 빛은 켜진다
+      if (ev.time > now - .01) try { this.play(ev, this.out); } catch (err) { console.error(err); } // 화면이 멈춰 놓친 박은 거른다. 뒤로 밀면 그때부터 박의 자리가 어긋난다
     }
     if (seq.done && !this.ending) this.ending = setTimeout(() => { this.stop(.4); this.onEnd?.(); }, 900);
   }
 
   #draw = () => {
     if (!this.alive) return;
+    requestAnimationFrame(this.#draw); // 다음 차례부터 잡아 둔다. 그리다 탈이 나도 빛은 이어진다
     while (this.queue.length && this.queue[0].time <= ctx.currentTime) {
       const ev = this.queue.shift(); // onEvent가 없어도 반드시 꺼낸다
       this.last = ev;
-      this.onEvent?.(ev);
+      try { this.onEvent?.(ev); } catch (err) { console.error(err); }
     }
-    requestAnimationFrame(this.#draw);
   };
 
   /** 뚝 끊지 않고 fade초에 걸쳐 잦아든다. */

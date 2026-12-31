@@ -85,7 +85,7 @@ export function lcd(app, { onbeat, info } = {}) {
     onbeat && h('div', { class: 'reads' }, tempo, h('div', { class: 'mid' }, word, status), sign, cell),
     h('div', { class: 'grid2' }, bars, ring), pendulum);
 
-  return { el, draw, drawBpm, tempo, beat(ev) {
+  return { el, draw, drawBpm, tempo, beat(ev, late = 0) {
     if (ev.poly !== undefined) {
       dots[1]?.forEach((d, i) => d.classList.toggle('on', i === ev.poly));
       return;
@@ -96,7 +96,7 @@ export function lcd(app, { onbeat, info } = {}) {
     status.textContent = ev.counting ? '예비박' : ev.silent ? '묵음' : 'BPM';
     side = 1 - side; // 진자는 한 박에 한 번 반대편에 닿는다
     const ends = ['none', 'translateX(calc(100% - 30px))'], [a, b] = side ? ends : ends.reverse(); // 치는 중에 화면을 돌려도 맞게 비율로 옮긴다
-    ball.animate([{ transform: a }, { transform: b }], { duration: 60000 / ev.bpm, easing: calm() ? 'steps(1)' : 'ease-in-out', fill: 'forwards' });
+    ball.animate([{ transform: a }, { transform: b }], { duration: 60000 / ev.bpm, easing: calm() ? 'steps(1)' : 'ease-in-out', fill: 'forwards' }).currentTime = late * 1000; // 화면이 늦게 따라와도 진자는 제자리에 있다
   }, stop() {
     status.textContent = 'BPM';
     for (const b of bars.children) b.classList.remove('on', 'mute');

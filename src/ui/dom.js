@@ -82,8 +82,7 @@ export function sheet(title, build, { onclose, dismiss = true } = {}) {
   const finish = () => {
     if (closed) return;
     closed = true;
-    const t = document.getElementById('toast');
-    if (box.contains(t)) document.body.append(t);
+    for (const id of ['flash', 'toast']) { const el = document.getElementById(id); if (box.contains(el)) document.body.append(el); }
     if (!calm() && box.firstChild) { // 창은 바로 닫고, 보이던 모습만 남겨 서서히 내려 보낸다
       const ghost = h('div', { class: `${box.className} ghost`, 'aria-hidden': 'true' }), y = box.scrollTop;
       ghost.inert = true;

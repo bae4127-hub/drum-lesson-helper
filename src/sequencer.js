@@ -15,6 +15,7 @@ export const defaultRhythm = () => ({
   poly: { on: false, beats: 3 },
   swing: 0.5,
   sound: 'beep', // SOUNDS 가운데 하나이거나 내 악기(gear:uid)
+  pitch: {}, // 소리로 쓰는 악기마다 조율한 높이(반음). 없으면 0
   volume: 0.9,
   countIn: 0,
   gap: { on: false, play: 3, mute: 1 },
@@ -29,7 +30,7 @@ export const SOUNDS = ['beep', 'pulse', 'cowbell'];
 /** 예전 기록이나 백업에 없는 칸을 채운다. 이제 없는 소리는 전자음으로 바꾼다. */
 export function fullRhythm(raw) {
   const base = defaultRhythm(), out = { ...base, ...raw };
-  for (const key of ['poly', 'gap', 'random', 'timer']) out[key] = { ...base[key], ...raw?.[key] };
+  for (const key of ['poly', 'gap', 'random', 'timer', 'pitch']) out[key] = { ...base[key], ...raw?.[key] };
   if (!SOUNDS.includes(out.sound) && !String(out.sound).startsWith('gear:')) out.sound = base.sound;
   return out;
 }
@@ -73,14 +74,6 @@ export class Sequencer {
   update(rhythm) {
     if (rhythm.bpm !== this.cfg.bpm) this.bpm = rhythm.bpm;
     this.cfg = rhythm;
-  }
-
-  /** 기기가 잠시 멈췄다 돌아왔을 때 밀린 소리를 한꺼번에 내지 않게 한다. */
-  shiftTo(time) {
-    const d = time - this.nextTime;
-    this.beatStart += d;
-    this.nextTime += d;
-    for (const e of this.queue) e.time += d;
   }
 
   #beginBeat() {

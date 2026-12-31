@@ -6,11 +6,21 @@ import { matchItem, findItem } from '../course.js';
 import { themeOf } from '../themes.js';
 import { themesPage } from './themes.js';
 import { settleSheet } from './diary.js';
-import { weekChart, logPage, dayPage, historyPage, recordDays, goalFrom, holdStep, HOLD_MS } from './log.js';
+import { weekChart, logPage, dayPage, historyPage, recordDays, goalFrom } from './log.js';
+import { bonusSlot } from './bonus.js';
 import { clampBpm } from '../sequencer.js';
 import { dayKey, addDays, daysUntil, spell, fullDate, WEEKDAYS } from '../time.js';
 
 let opened = null; // 펼쳐 둔 할 일
+let shownDay = null, watching = 0;
+
+/** 켜 둔 채 자정을 넘기면 날짜와 막대를 새 날로. 적는 중이거나 창이 떠 있으면 끝난 뒤에 */
+function watchDay(app) {
+  watching ||= setInterval(() => {
+    if (shownDay === dayKey() || document.visibilityState !== 'visible' || app.tab !== 'today' || app.page || document.querySelector('dialog[open], #view input:focus')) return;
+    app.render();
+  }, 10000);
+}
 
 export function render(app) {
   const page = app.page?.name, today = dayKey();
@@ -18,7 +28,10 @@ export function render(app) {
   if (page === 'log') return logPage(app, today);
   if (page === 'day') return dayPage(app, app.page.day);
   if (page === 'history') return historyPage(app);
-  const { state } = app, tasks = S.openTasks(state, today);
+  const { state } = app, tasks = S.openTasks(state, today), bonus = bonusSlot(app);
+  shownDay = today;
+  watchDay(app);
+  app.live = { tick: bonus.draw }; // 치는 동안에 목표를 채우면 표시만 얹는다
   const wait = S.pendingSeconds(state), { seconds } = S.totals(state, today), now = S.daySeconds(state, today);
   const parcels = S.arrivedOrders(state).length, recorded = recordDays(state).length > 0;
   const add = title => { state.tasks.push(S.makeTask({ title })); app.save(); app.render(); document.querySelector('.write input')?.focus(); };
@@ -27,9 +40,10 @@ export function render(app) {
     h('div', { class: 'hero' },
       h('header', { class: 'top' }, h('h1', { class: 'date' }, fullDate(today)),
         h('button', { class: 'iconbtn', 'aria-label': '설정', onclick: () => settings(app) }, icon('gear', 22))),
-      recorded && [
-        h('div', { class: 'today-times' }, time('today-all', '전체 시간', seconds), time('today-now', '오늘 한 시간', now)),
-        weekChart(app, today, () => goalSheet(app))]),
+      h('div', { class: 'today-left' },
+        recorded && h('div', { class: 'today-times' }, time('today-all', '전체 시간', seconds), time('today-now', '오늘 한 시간', now)),
+        bonus.el),
+      recorded && weekChart(app, today, () => goalSheet(app))),
     recorded && h('button', { type: 'button', class: 'btn today-open', onclick: () => app.go('today', { name: 'log' }) }, '오늘의 연습'),
     h('div', { class: 'lines' }, // 비면 숨는다
       parcels > 0 && line('택배 도착', `${parcels}개`, () => app.go('omuel', { name: 'courier' })), installLine(app)),
@@ -37,8 +51,7 @@ export function render(app) {
       !tasks.length && h('h2', { class: 'ask' }, '오늘 연습할 것'),
       h('ul', { class: 'lines' }, tasks.map(t => row(app, t, today))),
       writeLine('추가', add, { label: '연습할 것 추가' })),
-    h('div', { class: 'lines' }, wait >= 1 && !app.practice.running && line('정산 전 연습', spell(wait, true), () => settleSheet(app)), lessonLine(app, today)),
-    S.trialOn(state) && h('button', { type: 'button', class: 'today-trial', onclick: () => trialSheet(app) }, '임시를 해제할까요?'));
+    h('div', { class: 'lines' }, wait >= 1 && !app.practice.running && line('정산 전 연습', spell(wait, true), () => settleSheet(app)), lessonLine(app, today)));
 }
 
 /** 적어 둔 레슨 노트가 없는 지난 레슨이 있으면 바로 적는 화면으로, 아니면 노트 목록으로 간다. */
@@ -48,47 +61,6 @@ function lessonLine(app, today) {
   const left = lessonDay === null ? null : daysUntil(lessonDay, today), last = left === null ? null : addDays(today, left === 0 ? 0 : left - 7);
   const due = last && !lessons.some(l => l.date >= last);
   return line(due ? '레슨 노트 작성' : '레슨 노트', left === null ? '' : left ? `레슨까지 ${left}일` : '오늘 레슨', () => app.go('lessons', due ? { name: 'new' } : null));
-}
-
-// ── 임시 해제 ─────────────────────────────────────────
-/** 4초 동안 누르고 있어야 풀린다. 채워지던 빛은 손을 떼면 빠진다. */
-function trialSheet(app) {
-  let p = 0, down = false, frame = 0, last = 0;
-  const fill = h('i', { 'aria-hidden': 'true' }), text = h('span', {}, '해제하기');
-  sheet('임시 해제', close => {
-    const paint = () => {
-      fill.style.transform = `scaleX(${calm() ? 0 : p})`;
-      text.textContent = calm() && down ? String(Math.ceil((1 - p) * HOLD_MS / 1000)) : '해제하기';
-    };
-    const tick = t => {
-      p = holdStep(p, Math.min(100, Math.max(0, t - last)), down);
-      last = t;
-      paint();
-      if (p >= 1) {
-        frame = 0;
-        S.endAllTrials(app.state);
-        app.save(); close(); app.render();
-        return toast('임시 해제 완료');
-      }
-      frame = down || p > 0 ? requestAnimationFrame(tick) : 0;
-    };
-    const hold = on => {
-      if (on === down) return;
-      down = on;
-      paint();
-      if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); }
-    };
-    const key = e => e.key === ' ' || e.key === 'Enter';
-    const button = h('button', { type: 'button', class: 'today-hold', 'data-instant': true,
-      onpointerdown: e => { if (e.button) return; button.setPointerCapture(e.pointerId); hold(true); },
-      onpointermove: e => { const r = button.getBoundingClientRect(); if (down && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top - 24 || e.clientY > r.bottom + 24)) hold(false); },
-      onpointerup: () => hold(false), onpointercancel: () => hold(false), onlostpointercapture: () => hold(false), onblur: () => hold(false),
-      onkeydown: e => { if (!key(e)) return; e.preventDefault(); if (!e.repeat) hold(true); },
-      onkeyup: e => { if (key(e)) { e.preventDefault(); hold(false); } },
-      oncontextmenu: e => e.preventDefault(),
-    }, fill, text);
-    return [h('p', { class: 'sub' }, '삭제: 빌린 악기·택배·놀이방 도구 / 유지: 산 것과 연습 기록'), button];
-  }, { onclose: () => cancelAnimationFrame(frame) });
 }
 
 // ── 할 일 하나 ────────────────────────────────────────
@@ -146,6 +118,7 @@ export function taskForm(app, t) {
 /** 하루 목표를 시간과 분으로 바로 적는다. 적는 동안은 칸을 고쳐 쓰지 않는다. */
 function goalRow(app) {
   const set = app.state.settings;
+  S.markGoal(app.state);
   const box = label => h('input', { type: 'text', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': `하루 목표 ${label}`,
     onfocus: e => e.target.select(), onkeydown: e => { noIme(e); if (e.key === 'Enter' && !e.defaultPrevented) e.target.blur(); }, oninput: () => read(), onchange: () => show() });
   const hours = box('시간'), minutes = box('분');
@@ -154,7 +127,9 @@ function goalRow(app) {
   show();
   return h('div', { class: 'line today-goal' }, h('span', { class: 'what' }, '하루 목표'), hours, h('span', {}, '시간'), minutes, h('span', {}, '분'));
 }
-const goalSheet = app => sheet('목표', () => h('div', { class: 'lines' }, goalRow(app)), { onclose: app.render });
+/** 적는 동안의 중간 값은 남기지 않고, 창을 열 때와 닫을 때의 목표만 그날의 목표로 적는다 */
+const goalKept = app => () => { S.markGoal(app.state); app.save(); app.render(); };
+const goalSheet = app => sheet('목표', () => h('div', { class: 'lines' }, goalRow(app)), { onclose: goalKept(app) });
 
 function settings(app) {
   const { state } = app, set = state.settings;
@@ -177,7 +152,7 @@ function settings(app) {
       close();
       ask('백업으로 교체', `현재 기록 삭제 · 백업: 연습 ${next.sessions.length}번, 할 일 ${next.tasks.length}개`, '교체', () => app.replaceState(next));
     } })),
-    h('p', { class: 'sub' }, '기록 저장 위치: 이 기기 · 녹음은 백업 제외')), { onclose: app.render });
+    h('p', { class: 'sub' }, '기록 저장 위치: 이 기기 · 녹음은 백업 제외')), { onclose: goalKept(app) });
 }
 
 /** 노트나 다른 AI에 붙여 넣을 수 있게 연습 기록만 글로 옮긴다. 레슨 노트와 통장은 넣지 않는다. */

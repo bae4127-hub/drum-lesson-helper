@@ -166,7 +166,7 @@ export function table(box, { label, items, all, cut = false, on }) {
 
   // ── 물건과 비닐 ─────────────────────────────────────
   function thing(item) {
-    const p = product(item.id), g = new T.Group(), m = model(p.id, item.finish, product(item.head), item.size), body = new T.Group(); m.traverse(o => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } }); body.add(m); g.add(body);
+    const p = product(item.id), g = new T.Group(), m = model(p.id, item.finish, product(item.head), item.size, 0, product(item.reso)), body = new T.Group(); m.traverse(o => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } }); body.add(m); g.add(body);
     let b = new T.Box3().setFromObject(m), s = b.getSize(V(0, 0, 0)); if (p.kind === 'stick' && s.x > s.z) { m.rotation.y = PI / 2; b = new T.Box3().setFromObject(m); s = b.getSize(V(0, 0, 0)); } const c = b.getCenter(V(0, 0, 0)); m.position.sub(V(c.x, b.min.y, c.z)); g.userData.pass = false;
     return { item, p, g, body, w: s.x, h: s.y, d: s.z, r: hypot(s.x, s.z) / 2 / (p.kind === 'stick' ? 1 : 1.414) };
   }
@@ -299,7 +299,7 @@ export function unboxPage(app, order, hear) {
     if (!el.isConnected) return;
     try { stage = table(box, { items, all, cut: Boolean(order.cut),
       label: { name: '테이프가 붙은 택배 상자', open: '열린 택배 상자', bag: '비닐에 싸인 악기', done: '꺼낸 악기들', box: brand => `${brand} 상자`, bill: { number: waybill(order), name: `${(state.settings.name || '내').slice(0, 8)} 연습실`, request: order.request ?? '' } },
-      on: { hit: i => hear(product(i.id), i.head), cut() { order.cut = true; app.save(); }, out(i) { (order.out ??= []).push(i.at); if (all.every(x => order.out.includes(x.at))) finish(); app.save(); },
+      on: { hit: i => hear(product(i.id), i.head, i.reso), cut() { order.cut = true; app.save(); }, out(i) { (order.out ??= []).push(i.at); if (all.every(x => order.out.includes(x.at))) finish(); app.save(); },
         shown(i, last) { if (!i) { plate.hidden = true; return; } const p = product(i.id); show([h('p', {}, h('small', {}, p.brand), h('b', {}, p.name), h('span', {}, i.size ? `${i.size}″` : p.size ?? '')), last && all.length === 1 ? home() : h('button', { class: 'iconbtn', 'aria-label': '다음', onclick: () => stage.next() }, icon('next', 26))]); },
         all() { finish(); show([home()]); } } }); } catch (e) { console.error(e); } // 그리지 못해도 물건은 받는다
     if (!stage) { finish(); box.replaceWith(h('div', { class: 'unbox-flat' }, all.map(i => h('img', { src: shopPhoto(product(i.id), i.finish), alt: product(i.id).name })))); show([home()]); }

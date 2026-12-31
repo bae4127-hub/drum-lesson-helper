@@ -61,6 +61,9 @@ const LINE = {
   vongott: { brand: 'VonGott', name: 'V5 Stage Maple', shell: '메이플, 보강 링', sound: '맑고 가볍게 울린다', finishes: [f('grey', 'SG', '#8a8b8c')], url: 'https://drumkorea.com/' },
 };
 
+const SLING = { brand: 'Slingerland', name: 'Radio King', shell: '마호가니·포플러·마호가니 3겹, 메이플 보강 링', finishes: [f('bdp', 'Black Diamond Pearl', '#55667b')] };
+const DAYTON = { brand: 'Rogers', name: 'Dayton', shell: '메이플·체리 8겹', sound: '둥글고 힘 있게 때린다', finishes: [f('walnut', 'Satin Walnut', '#5a3018')] };
+
 // tone은 녹음한 소리를 바꾸는 값: rate 높낮이, bright 높은 소리(dB), body 낮은 소리(dB), len 울림의 길이(초)
 export const PRODUCTS = [
   // ── 스네어 ──
@@ -218,6 +221,19 @@ export const PRODUCTS = [
   { id: 'remo-fiberskyn', kind: 'head', brand: 'Remo', name: 'Ambassador Fiberskyn', no: 'FA-1522-00', sizes: { 20: 71000, 22: 77000 }, film: '한 겹 10mil + 섬유 3mil, 가죽 느낌', ply: 1, coat: '파이버스킨', sound: '따뜻하고 둥글게 퍼진다', url: 'https://remo.com/partnumber/fa-1522-00', tone: { bright: -3, body: 2 } },
   { id: 'aquarian-hi-energy', kind: 'head', brand: 'Aquarian', name: 'Hi-Energy', no: 'HE14', sizes: { 12: 27000, 13: 28000, 14: 28000 }, film: '한 겹 + 작은 도트, 클리어', ply: 1, coat: '클리어', sound: '세고 또렷하게 뻗는다', url: 'https://shop.aquariandrumheads.com/products/hi-energy-snare-batter', tone: { bright: 2, body: 1, len: 0.3 } },
 
+  // ── 하피 ── side: 끼우는 자리(meantFor), loss: 떨림을 잃는 정도(tone.js). 1이 맑은 필름 한 장이고 클수록 빨리 잦아든다. ring: 가장자리에 덧댄 배음 조절 링
+  { id: 'evans-snare-200', kind: 'head', side: 'snare', brand: 'Evans', name: 'Snare Side 200', no: 'S14H20', sizes: { 14: 31000 }, film: '한 겹 2mil, 헤이지', coat: '헤이지', loss: 1.3, sound: '여린 롤과 고스트 노트까지 줄이 따라온다', url: 'https://www.daddario.com/products/evans-drumheads-200-snare-side', added: '2026-12-31' },
+  { id: 'evans-snare-300', kind: 'head', side: 'snare', brand: 'Evans', name: 'Snare Side 300', no: 'S14H30', sizes: { 14: 31000 }, film: '한 겹 3mil, 클리어', loss: 1.05, sound: '여리게도 세게도 줄이 고르게 운다', url: 'https://www.daddario.com/products/evans-drumheads-300-snare-side', added: '2026-12-31' },
+  { id: 'evans-snare-500', kind: 'head', side: 'snare', brand: 'Evans', name: 'Snare Side 500', no: 'S14R50', sizes: { 14: 31000 }, film: '한 겹 5mil, 클리어', loss: 1.5, sound: '줄 소리가 적고 어둡고 마르다', url: 'https://www.daddario.com/products/evans-drumheads-500-snare-side', added: '2026-12-31' },
+  { id: 'remo-ambassador-hazy', kind: 'head', side: 'snare', brand: 'Remo', name: 'Ambassador Hazy Snare Side', no: 'SA-0114-00', sizes: { 14: 33000 }, film: '한 겹 3mil, 헤이지', coat: '헤이지', loss: 1.12, sound: '높고 낮은 소리가 고른 표준', url: 'https://remo.com/product/ambassador-hazy-snare-side', added: '2026-12-31' },
+  { id: 'remo-diplomat-hazy', kind: 'head', side: 'snare', brand: 'Remo', name: 'Diplomat Hazy Snare Side', no: 'SD-0114-00', sizes: { 14: 33000 }, film: '한 겹 2mil, 헤이지', coat: '헤이지', loss: 1, sound: '밝고 열려 있고 아주 민감하다', url: 'https://remo.com/product/diplomat-hazy-snare-side', added: '2026-12-31' },
+  { id: 'aquarian-snare-side', kind: 'head', side: 'snare', brand: 'Aquarian', name: 'Classic Clear Snare Side', no: 'CCSN14', sizes: { 14: 30800 }, film: '한 겹 3mil, 클리어', loss: 1, sound: '줄이 밝고 또렷하게 운다', url: 'https://shop.aquariandrumheads.com/products/classic-clear-snare-resonant', added: '2026-12-31' },
+  { id: 'evans-genera-reso', kind: 'head', side: 'tom', brand: 'Evans', name: 'Genera Resonant', no: 'TT12GR', sizes: { 10: 28000, 12: 29000, 13: 30000, 14: 34000, 16: 37000 }, film: '한 겹 10mil, 클리어', loss: 1.05, sound: '여운이 둥글고 꽉 찬다', url: 'https://www.daddario.com/products/evans-drumheads-genera-resonant-tom-reso', added: '2026-12-31' },
+  { id: 'evans-ec-reso', kind: 'head', side: 'tom', brand: 'Evans', name: 'EC Resonant', no: 'TT12ECR', sizes: { 10: 33000, 12: 34000, 13: 37000, 14: 40000, 16: 36000 }, film: '한 겹 10mil + 가장자리 링, 클리어', loss: 1.02, ring: true, sound: '배음이 물러나고 음이 또렷하게 모인다', url: 'https://www.daddario.com/products/evans-drumheads-ec-resonant-tom-reso', added: '2026-12-31' },
+  { id: 'remo-diplomat-clear', kind: 'head', side: 'tom', brand: 'Remo', name: 'Diplomat Clear', no: 'BD-0312-00', sizes: { 10: 29000, 12: 33000, 13: 32000, 14: 35000, 16: 38000 }, film: '한 겹 7.5mil, 클리어', loss: .86, sound: '밝게 열리고 길게 노래한다', url: 'https://remo.com/product/diplomat-clear', added: '2026-12-31' },
+  { id: 'remo-ambassador-clear', kind: 'head', side: 'both', brand: 'Remo', name: 'Ambassador Clear', no: 'BA-0312-00', sizes: { 10: 29000, 12: 30000, 13: 32000, 14: 37000, 16: 38000 }, film: '한 겹 10mil, 클리어', loss: 1, sound: '밝고 열려 있고 어택이 넉넉하다', url: 'https://remo.com/product/ambassador-clear', tone: { bright: 3 }, added: '2026-12-31' },
+  { id: 'aquarian-classic-clear', kind: 'head', side: 'both', brand: 'Aquarian', name: 'Classic Clear', no: 'CC12', sizes: { 10: 16000, 12: 18000, 13: 18000, 14: 19000, 16: 21000 }, film: '한 겹 10mil, 클리어', loss: 1.15, sound: '따뜻하고 고르게 열린다', url: 'https://shop.aquariandrumheads.com/products/classic-clear', tone: { bright: 2, body: 1 }, added: '2026-12-31' },
+
   // ── 스틱 ──
   { id: 'vicfirth-5a', kind: 'stick', brand: 'Vic Firth', name: 'American Classic 5A', no: '5A', size: '14.35mm × 406mm', price: 20000, stick: { d: 14.35, len: 406.4, wood: '히코리', tip: '우드', shape: 'teardrop' }, sound: '고르고 꽉 찬 소리', url: 'https://vicfirth.com/products/american-classic-5a' },
   { id: 'vicfirth-5an', kind: 'stick', brand: 'Vic Firth', name: 'American Classic 5A Nylon', no: '5AN', size: '14.35mm × 406mm', price: 24000, stick: { d: 14.35, len: 406.4, wood: '히코리', tip: '나일론', shape: 'teardrop' }, sound: '심벌이 밝고 또렷하다', url: 'https://vicfirth.com/products/american-classicr-5an-nylon-tip' },
@@ -227,6 +243,62 @@ export const PRODUCTS = [
   { id: 'promark-oak-5a', kind: 'stick', brand: 'Promark', name: 'Classic Attack 5A Oak', no: 'PW5AW', size: '14mm × 406mm', price: 30000, stick: { d: 14.0, len: 406.4, wood: '오크', tip: '우드', shape: 'oval' }, sound: '무게가 실린 단단한 어택', url: 'https://www.daddario.com/products/promark-classic-attack-5a-shira-kashi-oak-drumstick-oval-wood-tip' },
   { id: 'promark-maple-5a', kind: 'stick', brand: 'Promark', name: 'Finesse 5A Maple', no: 'RBM565RW', size: '14.4mm × 406mm', price: 20000, stick: { d: 14.4, len: 406.4, wood: '메이플', tip: '우드', shape: 'ball' }, sound: '가볍고 심벌이 밝다', url: 'https://www.daddario.com/products/promark-finesse-5a-maple-drumstick-small-round-wood-tip' },
   { id: 'zildjian-5a-dip', kind: 'stick', brand: 'Zildjian', name: '5A DIP', no: 'Z5AD', size: '14.2mm × 406mm', price: 25000, finishes: [f('black', '블랙', '#1b2027'), f('purple', '퍼플', '#5b45a8')], stick: { d: 14.2, len: 406.4, wood: '히코리', tip: '우드', shape: 'oval' }, sound: '꽉 차고 고르다', url: 'https://zildjian.com/products/5a-dip-drumsticks' },
+
+  // ── 2027년 1~6월에 들어오는 것 ── 달마다 여덟 개, 맨 앞이 그달의 대표. 들어오는 차례가 '이달의 입고'의 차례다(stock.js).
+  // 1월
+  { id: 'slingerland-kick', kind: 'kick', ...SLING, no: 'SLBD1422', size: '22″ × 14″', price: dollars(1799), hoop: '우드 후프', sound: '따뜻하고 둥글게 밀어낸다', url: 'https://www.slingerland.com/products/slbd1422-radio-king-bass-drum-14x22/', tone: { rate: .96, bright: -2, body: 3 }, since: '2027-01' },
+  { id: 'slingerland-tom', kind: 'tom', ...SLING, no: 'SLTOM0913', size: '13″ × 9″', price: dollars(799), hoop: 'Stick Saver', sound: '어택이 통통하고 울림이 풍성하다', url: 'https://www.slingerland.com/products/sltom0913-radio-king-tom-9x13/', tone: { rate: .97, bright: -2, body: 3 }, since: '2027-01' },
+  { id: 'slingerland-floor', kind: 'floor', ...SLING, no: 'SLTOM1616', size: '16″ × 16″', price: dollars(999), hoop: 'Stick Saver', sound: '낮고 따뜻하게 길게 울린다', url: 'https://www.slingerland.com/products/sltom1616-radio-king-floor-tom-16x16/', tone: { rate: .96, bright: -2, body: 3 }, since: '2027-01' },
+  { id: 'meinl-byz-hat', kind: 'hihat', brand: 'Meinl', name: 'Byzance Traditional Medium Hihat', no: 'B14MH', size: '14″', price: 925000, alloy: 'B20', weight: '미디엄', surface: 'Traditional', sound: '부드럽고 따뜻하며 칙 소리가 또렷하다', url: 'https://meinlcymbals.com/en/products/b14mh-m3999.html', tone: { rate: 1.02, bright: 1 }, since: '2027-01' },
+  { id: 'meinl-byz-crash', kind: 'crash', brand: 'Meinl', name: 'Byzance Traditional Medium Thin Crash', no: 'B16MTC', size: '16″', price: 620000, alloy: 'B20', weight: '미디엄 씬', surface: 'Traditional', sound: '크게 터지고 어둡게 퍼진다', url: 'https://meinlcymbals.com/en/products/b16mtc-m4010.html', tone: { rate: 1.02, bright: 1 }, since: '2027-01' },
+  { id: 'meinl-byz-ride', kind: 'ride', brand: 'Meinl', name: 'Byzance Traditional Medium Ride', no: 'B20MR', size: '20″', price: 648000, alloy: 'B20', weight: '미디엄', surface: 'Traditional', sound: '핑이 또렷하고 울림이 따뜻하다', url: 'https://meinlcymbals.com/en/products/b20mr-m4026.html', tone: { rate: 1.02, bright: 1 }, since: '2027-01' },
+  { id: 'vicfirth-7a', kind: 'stick', brand: 'Vic Firth', name: 'American Classic 7A', no: '7A', size: '13.7mm × 394mm', price: 21000, stick: { d: 13.7, len: 393.7, wood: '히코리', tip: '우드', shape: 'teardrop' }, sound: '가볍고 심벌이 곱다', url: 'https://www.thomannmusic.com/vic_firth_7a_american_hickory_value_pack.htm', since: '2027-01' },
+  { id: 'toca-players', kind: 'cowbell', brand: 'Toca', name: "Player's Series Cowbell", no: '3325T', size: '5.75″', price: 34000, alloy: '강철, 검은 도장', sound: '두툼하고 고르게 울린다', url: 'https://www.musicianmadness.com/drums/toca-a-3325-t-handheld-cowbell-black/', tone: { rate: 1 }, since: '2027-01' },
+  // 2월
+  { id: 'craviotto-maple', kind: 'snare', brand: 'Craviotto', name: 'Custom Shop Maple', size: '14″ × 6.5″', price: dollars(1338), shell: '메이플 1겹 통, 45° 모서리', hoop: '2.3mm 트리플 플랜지', lugs: 8, sound: '따뜻하고 맑게 열린다', finishes: [f('natural', 'Natural', '#d9b27a')], url: 'https://drumcenternh.com/products/craviotto-custom-shop-maple-snare-drum-14x6-5', tone: { rate: .97, bright: 1, body: 3 }, since: '2027-02' },
+  { id: 'meinl-jazz-hat', kind: 'hihat', brand: 'Meinl', name: 'Byzance Jazz Thin Hihat', no: 'B14JTH', size: '14″', price: 930000, alloy: 'B20', weight: '씬', surface: 'Traditional', sound: '여리게 울리고 칙 소리가 부드럽다', url: 'https://meinlcymbals.com/en/products/b14jth-m3881.html', tone: { rate: .94, bright: -4, len: .45 }, since: '2027-02' },
+  { id: 'meinl-jazz-crash', kind: 'crash', brand: 'Meinl', name: 'Byzance Jazz Extra Thin Crash', no: 'B18JETC', size: '18″', price: 765000, alloy: 'B20', weight: '엑스트라 씬', surface: 'Traditional', sound: '어둡게 출렁이다 금방 가라앉는다', url: 'https://meinlcymbals.com/en/products/b18jetc-m3886.html', tone: { rate: .86, bright: -4, len: 1.6 }, since: '2027-02' },
+  { id: 'meinl-bigapple', kind: 'ride', brand: 'Meinl', name: 'Byzance Jazz Big Apple Ride', no: 'B22JBAR', size: '22″', price: 1090000, alloy: 'B20', weight: '씬', surface: 'Traditional', sound: '달고 둥근 핑 뒤로 길게 반짝인다', url: 'https://meinlcymbals.com/en/products/b22jbar-m3913.html', tone: { rate: .84, bright: -5 }, since: '2027-02' },
+  { id: 'wincent-5am', kind: 'stick', brand: 'Wincent', name: '5A Maple', no: '5AM', size: '14.3mm × 406mm', price: dollars(11.5), stick: { d: 14.3, len: 406, wood: '메이플', tip: '우드', shape: 'acorn' }, sound: '가볍고 부드럽다', url: 'https://www.thomannmusic.com/wincent_5a_maple_woodtip.htm', since: '2027-02' },
+  { id: 'remo-emperor-hazy', kind: 'head', side: 'snare', brand: 'Remo', name: 'Emperor Hazy Snare Side', no: 'SE-0114-00', sizes: { 14: 22000 }, film: '한 겹 5mil, 헤이지', coat: '헤이지', loss: 1.35, sound: '배음이 정돈되고 따뜻하다', url: 'https://remo.com/product/emperor-hazy-snare-side', since: '2027-02' },
+  { id: 'rogers-tom', kind: 'tom', ...DAYTON, size: '13″ × 9″', price: dollars(589), url: 'https://drumcenternh.com/products/rogers-dayton-tom-13x9-satin-walnut-lacquer', tone: { rate: .98, body: 2 }, since: '2027-02' },
+  { id: 'slingerland-snare', kind: 'snare', ...SLING, no: 'SLSD6514', size: '14″ × 6.5″', price: dollars(759), hoop: 'Stick Saver', lugs: 8, sound: '따뜻하고 둥글게 꽉 찬다', url: 'https://www.slingerland.com/products/slsd6514-radio-king-artist-snare-6-5x14/', tone: { rate: .97, bright: 0, body: 3 }, since: '2027-02' },
+  // 3월
+  { id: 'canopus-bronze', kind: 'snare', brand: 'Canopus', name: 'The Bronze Hammered', no: 'HBZ-1455', size: '14″ × 5.5″', price: dollars(1048.82), shell: '해머드 브론즈 1mm', hoop: '다이캐스트', lugs: 8, sound: '금속인데도 폭이 넓고 따뜻하다', finishes: [f('bronze', 'Hammered Bronze', '#8a6336')], url: 'https://canopusdrums.com/en/product/hammeredbronze-snaredrum/', tone: { rate: 1.02, bright: 2, body: 2 }, since: '2027-03' },
+  { id: 'meinl-vintage-pure', kind: 'crash', brand: 'Meinl', name: 'Byzance Vintage Pure Crash', no: 'B18VPC', size: '18″', price: 780000, alloy: 'B20', weight: '씬', surface: 'Dark', sound: '마르고 흙냄새 나게 짧게 울린다', url: 'https://meinlcymbals.com/en/products/b18vpc-m3965.html', tone: { rate: .84, bright: -6, len: 1.4 }, since: '2027-03' },
+  { id: 'meinl-sand-crash', kind: 'crash', brand: 'Meinl', name: 'Byzance Vintage Sand Thin Crash', no: 'B18SATC', size: '18″', price: 740000, alloy: 'B20', weight: '씬', surface: 'Sand', sound: '바람 새듯 거칠고 짧게 사라진다', url: 'https://meinlcymbals.com/en/products/b18satc-m3939.html', tone: { rate: .86, bright: -3, body: -2, len: 1.4 }, since: '2027-03' },
+  { id: 'meinl-extradry-china', kind: 'china', brand: 'Meinl', name: 'Byzance Extra Dry China', no: 'B18EDCH', size: '18″', price: 750000, alloy: 'B20', weight: '씬', surface: 'Raw', sound: '어둡고 지저분하게 폭발한다', url: 'https://meinlcymbals.com/en/products/b18edch-m3854.html', tone: { rate: .92, bright: -2, body: -6, len: .9 }, since: '2027-03' },
+  { id: 'rogers-floor', kind: 'floor', ...DAYTON, size: '14″ × 14″', price: dollars(799), sound: '낮고 모인 저음이 난다', url: 'https://drumcenternh.com/products/rogers-dayton-floor-tom-14x14-satin-walnut-lacquer', tone: { rate: 1.05, body: 2 }, since: '2027-03' },
+  { id: 'promark-firegrain', kind: 'stick', brand: 'Promark', name: 'Classic Forward 5A FireGrain', no: 'TX5AW-FG', size: '14mm × 406mm', price: 22000, stick: { d: 14.0, len: 406, wood: '히코리', tip: '우드', shape: 'oval' }, sound: '단단하고 또렷하게 튄다', url: 'https://www.thomannmusic.com/pro_mark_tx5aw_fg_classic_5a_fire_grain.htm', since: '2027-03' },
+  { id: 'evans-uv2', kind: 'head', brand: 'Evans', name: 'UV2 Coated', no: 'B14UV2', sizes: { 10: 34000, 12: 36000, 13: 37000, 14: 39000, 16: 43000 }, film: '두 겹 7 + 7mil, UV 코팅', ply: 2, coat: '코팅', sound: '따뜻하고 브러시가 잘 긁힌다', url: 'https://www.thomannmusic.com/evans_14_uv2_coated_tom_snare.htm', tone: { body: 2, len: .4 }, since: '2027-03' },
+  { id: 'pearl-newyorker', kind: 'cowbell', brand: 'Pearl', name: 'New Yorker Cha Cha Bell', no: 'BCM-5NY', size: '5″', price: 61000, alloy: '강철', sound: '차차 벨치고 낮고 또렷하다', url: 'https://www.thomannmusic.com/pearl_bcm5ny_cha_cha_low.htm', tone: { rate: 1.08 }, since: '2027-03' },
+  // 4월
+  { id: 'noble-walnut', kind: 'snare', brand: 'Noble & Cooley', name: 'Solid Shell Classic Walnut', size: '14″ × 7″', price: dollars(1289), shell: '월넛 1겹 통 6.4mm', hoop: '2.3mm 트리플 플랜지, 황동 도금', lugs: 10, sound: '크고 따뜻하며 마른 저음이 깊다', finishes: [f('matteblack', 'Matte Black', '#1d1c1c')], url: 'https://www.noblecooley.com/solid-shell-classics', tone: { rate: .93, bright: -2, body: 4 }, since: '2027-04' },
+  { id: 'meinl-cc-hat', kind: 'hihat', brand: 'Meinl', name: 'Classics Custom Brilliant Medium Hihat', no: 'CC14MH-B', size: '14″', price: 430000, alloy: 'B12', weight: '미디엄', surface: 'Brilliant', sound: '밝고 바삭하며 칙 소리가 단단하다', url: 'https://meinlcymbals.com/en/products/cc14mh-b-m3636.html', tone: { rate: 1.04, bright: 3 }, since: '2027-04' },
+  { id: 'meinl-cc-crash', kind: 'crash', brand: 'Meinl', name: 'Classics Custom Brilliant Medium Crash', no: 'CC16MC-B', size: '16″', price: 295000, alloy: 'B12', weight: '미디엄', surface: 'Brilliant', sound: '넓게 퍼지고 따뜻하게 사라진다', url: 'https://meinlcymbals.com/en/products/cc16mc-b-m3644.html', tone: { rate: 1.06, bright: 4 }, since: '2027-04' },
+  { id: 'meinl-byz-trash', kind: 'crash', brand: 'Meinl', name: 'Byzance Brilliant Trash Crash', no: 'B18TRC-B', size: '18″', price: 704000, alloy: 'B20', weight: '씬', surface: 'Brilliant', sound: '밝게 부서지고 빨리 사라진다', url: 'https://meinlcymbals.com/en/products/b18trc-b-m19063.html', tone: { rate: 1, bright: 4, body: -6, len: 1.4 }, since: '2027-04' },
+  { id: 'pdp-alu', kind: 'snare', brand: 'PDP', name: 'Concept Aluminum', no: 'PDSN0514NBAC', size: '14″ × 5″', price: dollars(249.99), shell: '알루미늄 1.2mm, 두 줄 비드', lugs: 8, sound: '둥글게 때리고 마르게 끝난다', finishes: [f('brushed', 'Brushed Aluminum', '#a9abae')], url: 'https://www.pacificdrums.com/products/pdsn0514nbac-concept-brushed-alum-snare-5x14/', tone: { rate: 1.05, bright: 3, body: -1, len: .3 }, since: '2027-04' },
+  { id: 'aquarian-response2', kind: 'head', brand: 'Aquarian', name: 'Response 2 Clear', no: 'RSP2-12', sizes: { 10: 34800, 12: 37800, 13: 40800, 14: 40800, 16: 49800 }, film: '두 겹 7 + 7mil, 클리어', ply: 2, coat: '클리어', sound: '어택이 두툼하고 따뜻하게 뻗는다', url: 'https://bigbangdist.com/product/aquarian-drumheads-response-2-clear-drum-head/', tone: { bright: 1, body: 2, len: .4 }, since: '2027-04' },
+  { id: 'tycoon-hammered', kind: 'cowbell', brand: 'Tycoon', name: 'Hand Hammered Cowbell', no: 'TWH-50', size: '5″', price: 50000, alloy: '강철, 손 망치질', sound: '배음이 부드럽게 흩어진다', url: 'https://tycoonpercussion.com/product/hand-hammered-mountable-cowbells-2/', tone: { rate: 1.15, bright: -1 }, since: '2027-04' },
+  { id: 'tama-oak-5a', kind: 'stick', brand: 'TAMA', name: '5A-F Oak Japanese Fire', no: '5A-F', size: '14mm × 406mm', price: dollars(10.6), stick: { d: 14.0, len: 406, wood: '오크', tip: '우드', shape: 'teardrop' }, sound: '묵직하고 단단하게 때린다', url: 'https://www.thomannmusic.com/tama_5a_f_oak_japanese_fire_nt.htm', since: '2027-04' },
+  // 5월
+  { id: 'ludwig-rawcopper', kind: 'snare', brand: 'Ludwig', name: 'Raw Copper Phonic', no: 'LC661T', size: '14″ × 5″', price: dollars(1033), shell: '구리 1.2mm, 이음매 없음', hoop: '2.3mm 트리플 플랜지', lugs: 10, sound: '어택이 모이고 저음이 어둡다', finishes: [f('copper', 'Raw Copper', '#a8603a')], url: 'https://www.ludwig-drums.com/en-us/ludwig/products/snare-drums/copper-phonic', tone: { rate: .98, bright: -1, body: 3 }, since: '2027-05' },
+  { id: 'meinl-dark-ride', kind: 'ride', brand: 'Meinl', name: 'Byzance Dark Ride', no: 'B20DAR', size: '20″', price: 960000, alloy: 'B20', weight: '미디엄 헤비', surface: 'Dark', sound: '흙처럼 어둡고 핑이 분명하다', url: 'https://meinlcymbals.com/en/products/b20dar-m3812.html', tone: { rate: .92, bright: -4, len: 2 }, since: '2027-05' },
+  { id: 'meinl-byz-splash', kind: 'splash', brand: 'Meinl', name: 'Byzance Traditional Splash', no: 'B10S', size: '10″', price: 340000, alloy: 'B20', weight: '씬', surface: 'Traditional', sound: '따뜻하게 툭 터진다', url: 'https://meinlcymbals.com/en/products/b10s-m3984.html', tone: { rate: 1.55, bright: 1, len: .65 }, since: '2027-05' },
+  { id: 'meinl-hcs-trash', kind: 'crash', brand: 'Meinl', name: 'HCS Trash Crash', no: 'HCS16TRC', size: '16″', price: 135000, alloy: 'MS63 황동', weight: '씬', surface: 'Traditional', sound: '거칠게 철썩 끊긴다', url: 'https://meinlcymbals.com/en/products/hcs16trc-m3471.html', tone: { rate: 1.12, bright: 1, body: -7, len: .9 }, since: '2027-05' },
+  { id: 'ludwig-stainless-tom', kind: 'tom', brand: 'Ludwig', name: 'Stainless Steel', no: 'LT893SXXSSWCR', size: '13″ × 9″', price: dollars(649), shell: '스테인리스 스틸 1mm', sound: '밝고 크게 뻗는다', finishes: [f('stainless', 'Stainless Steel', '#c9ccd0')], url: 'https://www.ludwig-drums.com/en-us/ludwig/products/drumkits/stainless-steel', tone: { rate: 1, bright: 4, body: 1 }, since: '2027-05' },
+  { id: 'tama-performer-floor', kind: 'floor', brand: 'TAMA', name: 'Starclassic Performer', no: 'MBSF14D', size: '14″ × 14″', price: dollars(563.99), shell: '버치·메이플 6겹 6mm', hoop: '다이캐스트', sound: '따뜻한 가운데에 끝이 또렷하다', finishes: [f('steelblue', 'Molten Steel Blue Burst', '#2f5256')], url: 'https://www.tama.com/usa/products/drum_kits/starclassic_performer_drumkit.html', tone: { rate: 1.06, bright: 2, body: 2 }, since: '2027-05' },
+  { id: 'evans-reso7', kind: 'head', side: 'tom', brand: 'Evans', name: 'Reso 7 Coated', no: 'B14RES7', sizes: { 10: dollars(24.3), 12: dollars(24.3), 13: dollars(26), 14: dollars(26), 16: dollars(30) }, film: '한 겹 7mil, 코팅', loss: 1.1, sound: '울림이 짧고 둥글게 모인다', url: 'https://www.thomannmusic.com/evans_14_reso_7_coated.htm', since: '2027-05' },
+  { id: 'meinl-sb101', kind: 'stick', brand: 'Meinl', name: 'Stick & Brush Standard 5A', no: 'SB101', size: '14.4mm × 406mm', price: 21000, stick: { d: 14.4, len: 406, wood: '히코리', tip: '우드', shape: 'acorn' }, sound: '단단하고 고르다', url: 'https://www.meinlshop.de/en/MEINL-Stick-Brush-Standard-5A-Drumstick-SB101/SB101', since: '2027-05' },
+  // 6월
+  { id: 'rogers-dynasonic', kind: 'snare', brand: 'Rogers', name: 'Dyna-Sonic', size: '14″ × 6.5″', price: dollars(888), shell: '메이플·포플러 5겹, 보강 링', hoop: '1.6mm 트리플 플랜지', lugs: 10, sound: '줄 소리가 섬세하고 또렷하다', finishes: [f('bdp', 'Black Diamond Pearl', '#2b2e33')], url: 'https://www.thomannmusic.com/rogers_14_x65_dyna_sonic_mod.37_bp.htm', tone: { rate: .99, bright: 2, body: 2 }, since: '2027-06' },
+  { id: 'meinl-pa-hat', kind: 'hihat', brand: 'Meinl', name: 'Pure Alloy Medium Hihat', no: 'PA14MH', size: '14″', price: 740000, alloy: 'Pure Alloy', weight: '미디엄', surface: 'Traditional', sound: '반짝이면서 또렷하다', url: 'https://meinlcymbals.com/en/products/pa14mh-m3715.html', tone: { rate: 1.04, bright: -1 }, since: '2027-06' },
+  { id: 'meinl-pa-china', kind: 'china', brand: 'Meinl', name: 'Pure Alloy China', no: 'PA18CH', size: '18″', price: 350000, alloy: 'Pure Alloy', weight: '미디엄', surface: 'Traditional', sound: '반짝이며 거칠게 뚫고 나온다', url: 'https://meinlcymbals.com/en/products/pa18ch-m3713.html', tone: { rate: 1.06, bright: 3, body: -7, len: 1.1 }, since: '2027-06' },
+  { id: 'meinl-hcs-splash', kind: 'splash', brand: 'Meinl', name: 'HCS Splash', no: 'HCS10S', size: '10″', price: 53000, alloy: 'MS63 황동', weight: '씬', surface: 'Traditional', sound: '밝게 바로 터진다', url: 'https://meinlcymbals.com/en/products/hcs10s-m3469.html', tone: { rate: 1.45, bright: -1, len: .55 }, since: '2027-06' },
+  { id: 'canopus-yaiba', kind: 'snare', brand: 'Canopus', name: 'Yaiba II Maple', no: 'JSM-1465', size: '14″ × 6.5″', price: dollars(538.7), shell: '메이플 6겹', hoop: '2.3mm Power Hoop', lugs: 8, sound: '따뜻하고 고르게 울린다', finishes: [f('indigo', 'Indigo Matt', '#1f2d55')], url: 'https://canopusdrums.com/en/product/yaiba-ii-maple-snaredrum/', tone: { rate: .98, body: 2 }, since: '2027-06' },
+  { id: 'vongott-v1-kick', kind: 'kick', brand: 'VonGott', name: 'V1 Essence', size: '18″ × 14″', price: 440000, shell: '포플러', hoop: '우드 후프', sound: '부드럽고 짧게 울린다', finishes: [f('midnight', 'Midnight Blue', '#1d4a80')], url: 'https://drumkorea.com/product/detail.html?product_no=58174', tone: { rate: 1.2, body: 1, len: .45 }, since: '2027-06' },
+  { id: 'evans-reverse-dot', kind: 'head', brand: 'Evans', name: 'Power Center Reverse Dot', no: 'B14G1RD', sizes: { 14: 36000 }, film: '한 겹 10mil + 아래 도트 5mil, 코팅', ply: 1, coat: '코팅', sound: '배음이 정돈되고 단단하다', url: 'https://www.zzounds.com/item--EVNBG1RD', tone: { bright: -1, body: 2, len: .35 }, since: '2027-06' },
+  { id: 'remo-p3-coated', kind: 'head', brand: 'Remo', name: 'Powerstroke P3 Coated', no: 'P3-0114-BP', sizes: { 14: 38000 }, film: '한 겹 10mil + 안쪽 링 3mil, 코팅', ply: 1, coat: '코팅', sound: '중저음이 모이고 어택이 은은하다', url: 'https://remo.com/partnumber/p3-0114-bp', tone: { bright: -1, body: 3, len: .3 }, since: '2027-06' },
 ];
 
 export const product = id => PRODUCTS.find(p => p.id === id) ?? MADE.get(id) ?? null;
@@ -237,10 +309,16 @@ export const finishOf = (p, id) => p.finishes?.find(x => x.id === id) ?? p.finis
 /** 북의 지름(인치) */
 export const inches = p => parseFloat(p.size);
 export const sizesOf = p => Object.keys(p.sizes ?? {}).map(Number);
-export const headFits = (head, drum) => { const p = product(head.id), d = product(drum.id); return p.kind === 'head' && isDrum(d) && head.size === inches(d); };
-/** 이 북에 끼울 수 있는 헤드 */
-export const headsFor = drum => PRODUCTS.filter(p => p.kind === 'head' && isDrum(drum) && p.sizes[inches(drum)]);
-export const firstChoice = p => ({ id: p.id, finish: p.finishes?.[0].id ?? null, size: p.sizes ? sizesOf(p)[0] : null, head: null });
+/** 헤드가 끼워지는 두 자리. 베이스 드럼의 앞 헤드에는 이름이 인쇄되어 있어 갈아 끼우지 않는다. */
+export const SIDES = [['top', '상피'], ['bottom', '하피']];
+export const hasBottom = d => ['snare', 'tom', 'floor'].includes(d.kind);
+/** 이 헤드가 북 d의 그 자리에 쓰는 것인가. 크기는 보지 않는다. 헤드의 side: 없으면 상피, 'snare' 스네어 하피, 'tom' 톰 하피, 'both' 상피와 톰 하피 */
+const meantFor = (p, d, side) => p.kind === 'head' && isDrum(d) && (side === 'bottom' ? hasBottom(d) && (d.kind === 'snare' ? p.side === 'snare' : ['tom', 'both'].includes(p.side)) : !p.side || p.side === 'both');
+export const headFits = (head, drum, side = 'top') => { const p = product(head.id), d = product(drum.id); return meantFor(p, d, side) && head.size === inches(d); };
+/** 이 북의 상피(top)나 하피(bottom)로 끼울 수 있는 헤드 */
+export const headsFor = (drum, side = 'top') => PRODUCTS.filter(p => meantFor(p, drum, side) && p.sizes[inches(drum)]);
+export const sideName = p => ({ snare: '스네어 하피', tom: '톰 하피', both: '상피·하피' })[p.side] ?? '상피';
+export const firstChoice = p => ({ id: p.id, finish: p.finishes?.[0].id ?? null, size: p.sizes ? sizesOf(p)[0] : null, head: null, reso: null });
 /** 할인하지 않은 값. 함께 끼우는 헤드의 값은 넣지 않는다(shop.js의 costOf). */
 export function listPrice({ id, finish, size }) {
   const p = product(id);
@@ -251,16 +329,13 @@ export const fromPrice = p => (p.sizes ? Math.min(...Object.values(p.sizes)) : p
 export const isBulky = p => p.kind === 'kick' || p.kind === 'floor'; // 큰 짐은 하루 더 걸린다
 
 export const shopPhoto = (p, finish) => `img/shop/${p.id}${p.finishes ? `-${finishOf(p, finish).id}` : ''}.webp`;
-/** 헤드가 다 찢어질 때까지 치는 횟수 */
-export const HEAD_LIFE = 40000;
-/** 치면 나는 소리: 악기의 음색에 끼운 헤드의 음색을 더한다. wear(0~1)만큼 헤드가 닳으면 어두워지고, 다 찢어지면 울리지 않는다. */
-export function toneOf(p, head, wear = 0) {
-  const a = p.tone ?? {}, b = head?.tone ?? {}, len = [a.len, b.len].filter(Boolean);
-  if (wear >= 1) return { rate: (a.rate ?? 1) * .72, bright: -14, body: -4, len: .07 };
-  return { rate: (a.rate ?? 1) * (1 - .05 * wear), bright: (a.bright ?? 0) + (b.bright ?? 0) - 5 * wear ** 2, body: (a.body ?? 0) + (b.body ?? 0), len: len.length ? Math.min(...len) : 0 };
-}
+/** 헤드의 겹 */
+export const plyOf = p => (p?.film?.startsWith('두 겹') ? 2 : 1);
+/** 헤드가 찢어지고 카우벨이 깨질 때까지 맞는 횟수. 하피는 맞지 않으니 닳지 않는다. 이 숫자는 화면 어디에도 적지 않는다. */
+export const HEAD_LIFE = 730000, BELL_LIFE = 1300000;
+export { toneOf } from './tone.js';
 
 export const specOf = (p, { finish, size } = {}) => [
   ['모델 번호', p.no], ['크기', size ? `${size}″` : p.size ?? sizesOf(p).map(n => `${n}″`).join(', ')], ['색', finishOf(p, finish)?.name],
-  ['통', p.shell], ['후프', p.hoop], ['러그', p.lugs && `${p.lugs}개`], ['재료', p.alloy], ['두께', p.weight], ['마감', p.surface], ['필름', p.film], ['나무', p.stick?.wood], ['팁', p.stick?.tip], ['소리', p.sound],
+  ['통', p.shell], ['후프', p.hoop], ['러그', p.lugs && `${p.lugs}개`], ['재료', p.alloy], ['두께', p.weight], ['마감', p.surface], ['자리', p.kind === 'head' && sideName(p)], ['필름', p.film], ['나무', p.stick?.wood], ['팁', p.stick?.tip], ['소리', p.sound],
 ].filter(x => x[1]);

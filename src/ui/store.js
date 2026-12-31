@@ -36,9 +36,9 @@ const TABS = [['tool', '도구', TOOLS], ['metal', '쇠', GOODS.filter(g => ['me
 const GROUP = { metal: '녹이는 쇠', disc: '원판', wood: '무늬목', log: '통나무', head: '헤드' };
 export function storePage(app) {
   const { state } = app, tab = app.page.tab ?? 'tool', list = TABS.find(t => t[0] === tab)[2];
-  const have = g => (isTool(g) ? !state.shed.trial && S.hasTool(state, g.id) : !state.shed.trial && S.stockOf(state, g.id) > 0);
+  const have = g => (isTool(g) ? S.hasTool(state, g.id) : S.stockOf(state, g.id) > 0);
   const note = g => (isTool(g) ? (have(g) ? '보유' : won(g.price)) : g.price ? won(g.price) : '기본');
-  const row = g => h('li', {}, h('button', { class: 'line store-row', onclick: () => open(app, g) }, picture(g), h('span', { class: 'what' }, g.name, !isTool(g) && have(g) && h('small', {}, `${S.stockOf(state, g.id)}개 남음`)), h('span', { class: 'value' }, g.price || !state.shed.trial ? note(g) : '기본')));
+  const row = g => h('li', {}, h('button', { class: 'line store-row', onclick: () => open(app, g) }, picture(g), h('span', { class: 'what' }, g.name, !isTool(g) && have(g) && h('small', {}, `${S.stockOf(state, g.id)}개 남음`)), h('span', { class: 'value' }, note(g))));
   const kinds = [...new Set(list.map(g => g.kind))];
   const el = h('div', { class: 'page store' }, head(app, '철물점'),
     h('p', { class: 'store-money' }, won(S.balance(state))),

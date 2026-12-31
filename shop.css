@@ -33,6 +33,7 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .om-h b { font-weight: inherit; }
 .om-h small { display: block; margin-top: 3px; font-weight: 400; letter-spacing: -.01em; }
 .om-h .icon { color: var(--idle); }
+.om .om-note + .shop-grid { margin-top: 26px; }
 .om-note { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .om-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font-size: .9rem; font-weight: 500; }
 .om-none { padding-block: 24px; color: var(--muted); font-size: 1.15rem; }
@@ -62,9 +63,26 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 
 /* 첫 화면 */
 .om-first { display: grid; gap: 14px; }
-.front .om-cover img { object-position: 50% 72%; }
-.front .om-cover .om-story { aspect-ratio: auto; height: min(120vw, 100dvh - var(--tabs) - var(--safe) - var(--notch) - 56px - 116px); min-height: 320px; max-height: 690px; }
-.front .om-first:has(.om-wait:not([hidden])) .om-story { height: min(120vw, 100dvh - var(--tabs) - var(--safe) - var(--notch) - 56px - 173px); }
+/* 저절로 넘어가는 사진(turn.js). 장들은 겹쳐 있고, 다음 장이 지금 장을 덮는다. 맨 밑에 보던 자리와 멈춤 */
+.turn-track { position: relative; height: min(120vw, 100dvh - var(--tabs) - var(--safe) - var(--notch) - 56px - 116px); min-height: 320px; max-height: 690px; overflow: hidden; isolation: isolate; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.om-first:has(.om-wait:not([hidden])) .turn-track { height: min(120vw, 100dvh - var(--tabs) - var(--safe) - var(--notch) - 56px - 173px); }
+.turn-slide { position: absolute; inset: 0; background: var(--floor); }
+.turn-slide .om-story { aspect-ratio: auto; height: 100%; }
+.turn-slide img { object-position: 50% 72%; }
+.om-turn .om-plate { padding: 0 20px 34px; }
+.om-turn .om-plate > :last-child { margin-right: 68px; }
+.om-turn .long { font-size: 1.55rem; }
+.turn-foot { position: absolute; left: 20px; bottom: 0; display: flex; align-items: center; height: 26px; color: var(--on-photo); transition: color .5s; pointer-events: none; }
+.om-turn.light .turn-foot { color: #fff; }
+.turn-marks { display: flex; gap: 5px; }
+.turn-marks i { width: 16px; height: 2px; background: color-mix(in srgb, currentColor 34%, transparent); }
+.turn-marks b { display: block; height: 100%; background: currentColor; transform: scaleX(0); transform-origin: 0 50%; }
+.turn-marks .on b { transform: none; }
+.turn-stop { display: grid; place-items: center; width: 44px; height: 44px; margin: -9px 0 -9px 2px; padding: 0; border: 0; background: none; color: inherit; opacity: .78; pointer-events: auto; }
+/* 새로운 부분이 시작되는 자리에만 긋는 줄 */
+.om-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 52px; padding-top: 40px; border-top: 1px solid color-mix(in srgb, var(--ink) 34%, var(--floor)); }
+.om-fresh .shop-rail { grid-auto-columns: min(56vw, 236px); }
+.om-near { display: block; width: calc(100% + 40px); height: auto; aspect-ratio: 1; margin-inline: -20px; object-fit: cover; }
 .om-feature .om-story { margin-inline: -20px; width: calc(100% + 40px); }
 .om-feature .shop-rail { margin-top: 20px; }
 .om-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-inline: -20px; }
@@ -111,11 +129,13 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .shop-card .om-pic { width: 100%; margin-bottom: 8px; }
 .shop-card .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 500; font-size: .95rem; overflow-wrap: anywhere; }
 .shop-card .shop-cost { margin-top: 5px; }
+.shop-out { color: var(--muted); font-size: .9rem; }
+.shop-card .shop-out { margin-top: 5px; }
+.out .om-pic img { opacity: .42; }
 .shop-tints { display: flex; gap: 5px; margin-top: 8px; }
 .shop-tints i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 24%, transparent); }
 .shop-rail, .om-reel { display: grid; grid-auto-flow: column; grid-auto-columns: min(38vw, 160px); gap: 14px; margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 20px; }
 :is(.shop-rail, .om-reel) > * { scroll-snap-align: start; }
-.om-sale .shop-rail { grid-auto-columns: min(56vw, 236px); }
 .om-reel { grid-auto-columns: min(44vw, 180px); gap: 2px; }
 .shop-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-variant-numeric: tabular-nums; }
 .shop-cost .now { font-weight: 600; }
@@ -154,10 +174,22 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .shop-slide > img:not(.cover) { width: 100%; height: 100%; object-fit: contain; }
 .shop-wait { transition: opacity .35s; }
 .shop-wait .om-pic { height: 100%; aspect-ratio: auto; background: none; }
-.shop-wait img { scale: .9; }
+.shop-wait img { object-fit: contain; scale: 1.1; }
 .shop-wait.gone { opacity: 0; }
 .shop-slide figcaption { position: absolute; inset: auto 0 0; padding: 2px 20px; font-size: .75rem; color: #55585d; background: rgb(255 255 255 / .86); }
 .shop-slide a { display: inline-flex; align-items: center; min-height: 30px; color: inherit; }
+.shop-wide { position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #1d1a17; }
+.shop-wide .icon { stroke-width: 1.7; }
+/* 가득 펼친 3D. 고르는 줄은 상품 화면에서 옮겨 온 그대로다 */
+.shop-full { --floor: var(--photo); position: fixed; inset: 0; z-index: 60; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: var(--notch) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border: 0; background: var(--photo); color: var(--ink); overflow: hidden; outline: none; }
+.shop-full[open], .shop-full.ghost { display: flex; flex-direction: column; }
+.shop-full.ghost { pointer-events: none; }
+.shop-full.ghost canvas { display: block; width: 100%; flex: 1; min-height: 0; }
+.shop-full .gl { flex: 1; min-width: 0; min-height: 0; width: auto; touch-action: none; }
+.shop-full .gl:active { cursor: grabbing; }
+.shop-full > .iconbtn { position: absolute; top: calc(var(--notch) + 5px); right: calc(env(safe-area-inset-right, 0px) + 8px); border-radius: 50%; background: color-mix(in srgb, var(--photo) 80%, transparent); }
+.shop-full .picks { display: grid; gap: 14px; padding: 8px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+@media (prefers-color-scheme: dark) { .shop-full { --photo: color-mix(in srgb, var(--bg) 88%, #fff); } }
 .shop-strip { display: flex; gap: 8px; padding: 12px 20px 0; overflow-x: auto; scrollbar-width: none; }
 .shop-strip button { flex: none; width: 54px; height: 54px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--photo); overflow: hidden; }
 .shop-strip :is(canvas, img, span) { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -165,10 +197,11 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .shop .shop-show + .shop-title { margin-top: 18px; }
 .shop-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; }
 .shop-title h2 { font-size: 1.6rem; line-height: 1.22; font-weight: 600; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.shop-title > :nth-child(n + 3) { grid-column: 1 / -1; }
+.shop-title > * + :not(.iconbtn) { grid-column: 1 / -1; }
 .shop-title .iconbtn { margin-right: -12px; }
 .shop-title [aria-pressed=true] { color: var(--accent); }
 .shop-title .shop-cost { margin-top: 6px; }
+.shop-title .shop-cost + .om-note { margin-top: 8px; }
 .shop-maker { display: block; min-width: 44px; min-height: 44px; margin-bottom: -8px; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 500; text-align: left; }
 .shop .shop-title + .shop-pick, .shop .shop-title + .om-chips, .shop .shop-pick + .om-chips { margin-top: 18px; }
 .shop-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -333,21 +366,29 @@ body:has(#nowbar:not([hidden])) .shop-pay { bottom: calc(var(--tabs) + var(--saf
 /* 옆으로 눕힌 전화기: 사진은 자르지 않고 왼쪽에 세우고, 글은 그 옆에 놓는다 */
 @media (orientation: landscape) and (max-height: 500px) {
   .om { --tall: calc(100dvh - var(--tabs) - var(--safe) - 56px); padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px)); }
-  :is(.om-cover, .om-feature) .om-story, .front .om-cover .om-story, .front .om-first:has(.om-wait:not([hidden])) .om-story { display: flex; align-items: flex-end; aspect-ratio: auto; height: var(--tall); min-height: 0; background: none; }
+  .turn-track, .om-first:has(.om-wait:not([hidden])) .turn-track { height: var(--tall); min-height: 0; }
+  :is(.om-cover, .om-feature) .om-story { display: flex; align-items: flex-end; aspect-ratio: auto; height: var(--tall); min-height: 0; background: none; }
   .om:has(> .shop-pay) .om-cover { --tall: calc(100dvh - var(--tabs) - var(--safe) - 56px - 68px); }
   :is(.om-cover, .om-feature) .om-story img { width: calc(var(--tall) * .8); flex: none; }
   :is(.om-cover, .om-feature) .om-plate { position: static; color: var(--ink); padding: 0 16px 18px; }
   .om-plate b, .om-plate h2 { font-size: 1.6rem; }
   .om-cover .om-plate { padding-right: 16px; }
+  .om-turn .om-plate { padding-bottom: 52px; }
+  .om-turn:is(.light, :not(.light)) .turn-foot { left: calc(var(--tall) * .8 + 16px); color: var(--ink); }
   .shop-wait img { object-fit: contain; }
   .om-cover .shop-cost.big { font-size: .8em; }
   .om-cover .shop-cost.big :is(.now, .off) { font-size: 1.6rem; }
-  .om-first { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+  .om-first { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: center; }
   .om-first .om-cover { margin-right: 0; }
+  .om-first .om-card { padding: 0 16px; }
+  .om-first .om-card .figure { font-size: 1.6rem; }
   .om-first .om-play { left: calc(var(--tall) * .8 - 70px); right: auto; }
   .om-kinds { grid-template-columns: repeat(6, 1fr); }
   .om-tiles { grid-template-columns: repeat(3, 1fr); }
   .shop-slide { height: calc(var(--tall) - 69px); }
+  .shop-full[open], .shop-full.ghost { flex-direction: row; }
+  .shop-full .picks { align-self: end; width: 236px; }
+  .shop-full .shop-pick { flex-direction: column; align-items: start; }
   .om-money.full .om-card { aspect-ratio: auto; min-height: 150px; }
   .bank-bars .bar { height: 100px; }
 }

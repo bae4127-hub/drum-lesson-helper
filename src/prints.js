@@ -1,6 +1,7 @@
 // 악기에 인쇄된 것과 닳은 자국을 그린다. 3D 모형(models.js)과 악기점 그림(art/)이 같은 그림을 쓴다.
 // 헤드는 드러머가 내려다본 원판이고 위쪽이 12시다. 길이는 헤드의 반지름을 1로 본다.
 import { MARKS } from '../lib/marks.js';
+import { opened } from './wear.js';
 
 const { PI, sin, cos, min, max, hypot, sqrt, abs } = Math, clamp = v => min(1, max(0, v));
 const FACE = '"Helvetica Neue", Arial, sans-serif';
@@ -26,70 +27,74 @@ function words(g, text, x, y, h, color, align = 'center', weight = 700) { g.fill
 // ── 헤드 ──────────────────────────────────────────────
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 2 * PI); };
 const band = (g, r, w, color) => { g.strokeStyle = color; g.lineWidth = w; circle(g, 0, 0, r); g.stroke(); };
-function coat(g, tint, N) { // 뿌린 코팅의 고운 알갱이
+const grains = new Map();
+function grain(tint) { // 뿌린 코팅의 고운 알갱이
   const t = canvas(192, 192), q = t.getContext('2d'), im = q.createImageData(192, 192), a = im.data, next = rolls(9);
   for (let i = 0; i < a.length; i += 4) { const n = (next() - .5) * 9; a[i] = tint[0] + n; a[i + 1] = tint[1] + n; a[i + 2] = tint[2] + n; a[i + 3] = 255; }
-  q.putImageData(im, 0, 0); g.fillStyle = g.createPattern(t, 'repeat'); g.fillRect(0, 0, N, N);
+  q.putImageData(im, 0, 0); return t;
 }
+function coat(g, tint, N) { if (!grains.has(`${tint}`)) grains.set(`${tint}`, grain(tint)); g.fillStyle = g.createPattern(grains.get(`${tint}`), 'repeat'); g.fillRect(0, 0, N, N); }
 function hide(g) { // 가죽처럼 보이는 섬유
   const next = rolls(31);
   for (let i = 0; i < 420; i++) { const x = next() * 2.2 - 1.1, y = next() * 2.2 - 1.1, r = .04 + next() * .16, q = g.createRadialGradient(x, y, 0, x, y, r), dark = next() > .45; q.addColorStop(0, dark ? 'rgb(140 138 128 / .13)' : 'rgb(250 246 236 / .22)'); q.addColorStop(1, 'rgb(150 148 138 / 0)'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
   for (let i = 0; i < 900; i++) { const x = next() * 2.2 - 1.1, y = next() * 2.2 - 1.1, a = next() * 6.28, l = .02 + next() * .09, b = a + (next() - .5) * 1.4; g.strokeStyle = next() > .4 ? 'rgb(252 249 240 / .3)' : 'rgb(128 124 112 / .16)'; g.lineWidth = .002 + next() * .003; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + cos(a) * l, y + sin(a) * l, x + (cos(a) + cos(b)) * l, y + (sin(a) + sin(b)) * l); g.stroke(); }
 }
-/**
- * 닳은 자국. 처음에는 회색 스틱 자국, 다음에는 검게 때가 타고 코팅이 벗겨지고, 갈라지다가 끝내 뚫린다.
- * 같은 차례로 그려서, 더 닳아도 먼저 난 자국은 그 자리에 남는다.
- */
-function wearing(g, wear, { clear, kick }) {
-  const next = rolls(kick ? 57 : 23), gauss = () => (next() + next() + next() + next() - 2) * .87, X = 0, Y = kick ? .02 : .07, wide = kick ? .13 : .27;
-  const early = clamp(wear / .3), dirty = clamp((wear - .22) / .4), bare = clamp((wear - .42) / .43), crack = clamp((wear - .8) / .2);
-  g.save(); g.translate(X, Y);
-  const soil = (r, a) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, `rgb(38 37 38 / ${a})`); q.addColorStop(.55, `rgb(44 43 43 / ${a * .55})`); q.addColorStop(1, 'rgb(50 50 50 / 0)'); g.fillStyle = q; circle(g, 0, 0, r); g.fill(); };
-  soil(wide * 2, early * .10 + dirty * (clear ? .16 : .30));
-  if (kick) { // 비터는 늘 같은 자리를 친다
-    soil(.17, early * .22 + dirty * .45); band(g, .105, .012, `rgb(30 30 31 / ${early * .18 + dirty * .3})`);
+/** 닳은 자국을 그림에 입힌다. worn은 wear.js가 셈한 헤드 한 장이라 3D와 같은 자리에 같은 자국이 난다. 빛은 왼쪽 위에서 온다 */
+function wearing(g, N, worn, { clear, r }) {
+  const { soot, white, bare, z, gap, split } = worn.fields, M = sqrt(soot.length), im = g.getImageData(0, 0, N, N), a = im.data, next = rolls(63), torn = worn.tears.length > 0, step = 2 * r * SPREAD / M;
+  const at = (f, x, y) => { const u = min(M - 1.001, max(0, x)), v = min(M - 1.001, max(0, y)), i = u | 0, j = v | 0, p = u - i, q = v - j, o = j * M + i; return (f[o] * (1 - p) + f[o + 1] * p) * (1 - q) + (f[o + M] * (1 - p) + f[o + M + 1] * p) * q; };
+  for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
+    const n = next() + next() - 1; if (!a[o + 3]) continue; // 난수는 칸마다 뽑아 두어 자국이 늘어도 알갱이가 제자리에 있다
+    const u = (x + .5) / N * M - .5, v = (y + .5) / N * M - .5, s = at(soot, u, v), w = at(white, u, v), off = clamp((at(bare, u, v) * 2 - 1 + n * .25 - .3) / .3), near = at(gap, u, v), lit = ((at(z, u + 1, v) - at(z, u - 1, v)) * .55 + (at(z, u, v + 1) - at(z, u, v - 1)) * .83) / (2 * step);
+    const lay = (c, k) => { const all = k + a[o + 3] / 255 * (1 - k); for (let i = 0; i < 3; i++) a[o + i] = (c[i] * k + a[o + i] * a[o + 3] / 255 * (1 - k)) / all; a[o + 3] = all * 255; };
+    if (clear) { lay([70, 68, 66], s * .5); lay([236, 240, 243], min(.8, w * .75)); lay(lit > 0 ? [255, 255, 255] : [40, 40, 42], min(.35, abs(lit) * 2.2)); if (split.length) a[o + 3] *= 1 - at(split, u, v) * .18; }
+    else { if (off) lay([186, 184, 178], off * .72); const k = .34 ** (clamp(s * (1 + n * .9 * (1 - off))) * (1 - .45 * off)) * (1 + max(-.12, min(.12, lit * .9))); for (let i = 0; i < 3; i++) a[o + i] *= k; lay([232, 231, 226], w * .7); }
+    if (!torn && near < .8) lay(clear ? [240, 243, 245] : [16, 15, 15], (1 - clamp(near / .8)) * .85);
   }
-  const strokes = Math.round((kick ? 60 : 210) * early + (kick ? 90 : 430) * dirty);
-  for (let i = 0; i < strokes; i++) { // 팁이 닿아 미끄러진 짧은 자국. 오른손과 왼손의 두 방향
-    const x = gauss() * wide, y = gauss() * wide * .85, side = next() > .45 ? 1 : -1, a = -PI / 2 + side * (.5 + next() * .35), l = .012 + next() * .05, w = .006 + next() * .011, t = next();
-    g.strokeStyle = clear && t > .45 ? `rgb(238 240 242 / ${.10 + t * .16})` : `rgb(${46 + t * 34} ${46 + t * 33} ${48 + t * 34} / ${.10 + t * .15})`;
-    g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + cos(a) * l, y + sin(a) * l); g.stroke();
+  g.putImageData(im, 0, 0);
+  for (const tear of worn.tears) { // 찢어진 틈. 한쪽 가장자리는 말려 밝고, 맑은 헤드는 뒤가 그대로 보인다
+    const { line } = tear, open = opened(tear), n = line.length - 1, side = (k, more) => line.map(([x, y], i) => { const [x0, y0] = line[max(0, i - 1)], [x1, y1] = line[min(n, i + 1)], l = hypot(x1 - x0, y1 - y0) || 1, d = k * (open(i / n) + more * sin(PI * i / n)); return [(x - (y1 - y0) / l * d) / r, (y + (x1 - x0) / l * d) / r]; }), up = line[n][0] > line[0][0] ? -1 : 1;
+    const fill = (list, color) => { g.beginPath(); list.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fillStyle = color; g.fill(); };
+    fill([...side(-1, 2.2), ...side(1, 2.2).reverse()], 'rgb(30 28 26 / .22)'); fill([...side(up, 3.2), ...side(-up, .4).reverse()], clear ? 'rgb(250 252 253 / .8)' : 'rgb(206 203 195)');
+    if (clear) g.globalCompositeOperation = 'destination-out'; fill([...side(-1, 0), ...side(1, 0).reverse()], '#15120f'); g.globalCompositeOperation = 'source-over';
   }
-  if (bare > 0) { // 코팅이 벗겨져 필름이 드러난 자리. 투명 헤드는 뿌옇게 패인다.
-    const n = Math.round(150 * bare);
-    for (let i = 0; i < n; i++) {
-      const x = gauss() * wide * .62, y = gauss() * wide * .55, r = (.012 + next() * .04) * (.5 + .5 * bare), k = 7, off = next() * 6;
-      g.beginPath(); for (let j = 0; j < k; j++) { const a = off + j / k * 2 * PI, q = r * (.6 + next() * .7); g[j ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q * .8); } g.closePath();
-      g.fillStyle = clear ? 'rgb(226 229 232 / .16)' : 'rgb(116 113 106 / .42)'; g.fill();
-      if (!clear) { g.strokeStyle = 'rgb(48 47 46 / .22)'; g.lineWidth = .003; g.stroke(); }
-    }
-    soil(wide * .8, bare * .16);
-  }
-  if (crack > 0) {
-    const lines = [];
-    for (const [a0, len, bend] of [[.35, .36, .5], [2.55, .30, -.6], [4.35, .22, .4], [5.5, .16, -.5]]) {
-      const l = len * (.3 + .7 * crack), pts = [[0, 0]]; let a = a0;
-      for (let i = 0; i < 12; i++) { a += bend / 12 + (next() - .5) * .42; const p = pts.at(-1); pts.push([p[0] + cos(a) * l / 12, p[1] + sin(a) * l / 12]); }
-      lines.push(pts);
-    }
-    const trace = (pts, dx, dy, w, color) => { g.strokeStyle = color; g.lineJoin = 'round'; for (let i = 1; i < pts.length; i++) { g.lineWidth = w * (1.15 - i / pts.length); g.beginPath(); g.moveTo(pts[i - 1][0] + dx, pts[i - 1][1] + dy); g.lineTo(pts[i][0] + dx, pts[i][1] + dy); g.stroke(); } };
-    for (const p of lines) { trace(p, .006, .008, .016, 'rgb(20 20 20 / .25)'); trace(p, -.003, -.005, .011, 'rgb(246 245 240 / .75)'); trace(p, 0, 0, .008, 'rgb(8 8 9 / .95)'); }
-    if (wear >= 1) { // 뚫린 구멍. 가장자리는 안으로 말려 밝게 보인다.
-      const rim = [], n = 26; for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, spike = max(...[.35, 2.55, 4.35, 5.5].map(q => max(0, 1 - abs(((a - q + PI * 3) % (2 * PI)) - PI) / .34))); rim.push([a, (kick ? .085 : .105) * (.72 + next() * .3 + spike * 1.15)]); }
-      const shape = k => { g.beginPath(); rim.forEach(([a, r], i) => g[i ? 'lineTo' : 'moveTo'](cos(a) * r * k, sin(a) * r * k)); g.closePath(); };
-      g.save(); shape(1.16); g.fillStyle = 'rgb(28 28 28 / .35)'; g.fill(); g.translate(-.002, -.004); shape(1.09); g.fillStyle = clear ? 'rgb(240 243 245 / .7)' : 'rgb(214 211 202)'; g.fill(); g.restore();
-      g.globalCompositeOperation = 'destination-out'; shape(1); g.fillStyle = '#000'; g.fill();
-      for (const p of lines) { g.lineWidth = .012; g.beginPath(); g.moveTo(...p[0]); for (const q of p.slice(1, 7)) g.lineTo(...q); g.stroke(); }
-    }
-  }
-  g.restore();
 }
-/** 헤드 한 장. s는 shapes.js의 헤드(없으면 북에 원래 끼워져 오는 흰 헤드), brand는 만든 곳 */
-export function headSkin(s, brand, wear = 0, { kick = false, size = 1024 } = {}) {
-  const c = canvas(size, size), g = c.getContext('2d'), clear = s.film === 'clear', ink = s.tint ? '#dfe8fb' : '#28282a';
-  if (s.film === 'coated') coat(g, [239, 239, 236], size); else if (!clear) coat(g, [221, 216, 203], size);
+/** 비치는 필름. 헤이지는 뿌옇게 비친다. */
+export const SHEER = new Set(['clear', 'hazy']);
+/** 검은 테 위에 흰 바탕을 두고 찍는 글자인가 */
+const onRing = (s, brand) => s.ring && SHEER.has(s.film) && s.print[1] > s.ring[0] - .04 && brand === 'Aquarian';
+/** 헤드의 글자. 왼쪽 위가 (0, 0)이고 1이 반지름인 자리에 그린다 */
+function headPrint(g, s, brand, ink) {
+  const [top, low, w, ...lines] = s.print, ring = onRing(s, brand);
+  if (ring) { g.save(); circle(g, 0, 0, s.ring[1] - .008); g.arc(0, 0, s.ring[0] + .006, 0, 2 * PI, true); g.clip(); g.fillStyle = '#e9e9e6'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1, -PI / 2 - .33, -PI / 2 + .33); g.fill(); g.restore(); }
+  mark(g, brand, 0, -(top + low) / 2, ring ? w * .8 : w, top - low, ink);
+  for (const [text, y, h] of lines) {
+    if (brand === 'Evans') { words(g, text, w / 2, -y, h, ink, 'right'); const t = g.measureText(text).width; g.strokeStyle = ink; g.lineWidth = .003; g.strokeRect(-w / 2, -y - h / 2 + .003, w - t - .02, h - .006); }
+    else words(g, text, 0, ring ? -(s.ring[0] - .035) : -y, h, ink);
+  }
+}
+/** 글자만 따로 또렷하게. at은 반지름을 1로 본 자리 [왼쪽, 위, 가로, 세로]. 바탕과 섞인 글자면 null */
+export function headInk(s, brand) {
+  if (!s.print || onRing(s, brand)) return null;
+  const [top, , w, ...lines] = s.print, low = min(...lines.map(([, y, h]) => y - h)) - .01, at = [-w * .56, -top - .01, w * 1.12, top + .01 - low], c = canvas(512, Math.round(512 * at[3] / at[2])), g = c.getContext('2d');
+  g.scale(512 / at[2], 512 / at[2]); g.translate(-at[0], -at[1]); headPrint(g, s, brand, '#000'); return { c, at };
+}
+/** 헤드의 무늬를 둥근 띠로 [반지름, 반폭, 짙기, 밝기(선형)]. 그림이 꼭 있어야 하는 헤드면 null */
+export function bands(s, brand) {
+  if (s.film === 'fiberskyn' || s.print && onRing(s, brand)) return null;
+  const list = [], lum = css => { const [r, , , a = 1] = css.match(/[\d.]+/g).map(Number); return [a, (r / 255) ** 2.2]; };
+  if (s.dot) list.push([s.dot / 2, s.dot / 2, .42, .19]); if (s.patch) list.push([s.patch / 2, s.patch / 2, .42, .96], [s.patch, .003, .6, 1]);
+  if (s.ring) { const [a, b] = s.ring; list.push([(a + b) / 2, (b - a) / 2, ...(!SHEER.has(s.film) ? [.16, .31] : brand === 'Aquarian' ? [.96, .004] : [.5, .62])]); }
+  if (s.glue) list.push([(s.glue + .97) / 2, (.97 - s.glue) / 2, .14, .69]);
+  for (const [r, w, color = 'rgb(10 10 11 / .94)'] of s.lines ?? []) list.push([r, w / 2, ...lum(color)]);
+  return list;
+}
+/** 헤드 한 장. s는 shapes.js의 헤드(없으면 북에 원래 끼워져 오는 흰 헤드), brand는 만든 곳. worn은 닳은 자국(wear.js), r은 그 반지름(mm). bare면 알갱이와 글자를 빼고(3D에서는 겉면과 글자가 따로다) */
+export function headSkin(s, brand, worn = null, { r = 178, size = 1024, bare = false } = {}) {
+  const c = canvas(size, size), g = c.getContext('2d'), clear = SHEER.has(s.film), ink = s.tint ? '#dfe8fb' : '#28282a';
+  if (!clear) { const tint = s.film === 'coated' ? [239, 239, 236] : [221, 216, 203]; if (bare) { g.fillStyle = `rgb(${tint})`; g.fillRect(0, 0, size, size); } else coat(g, tint, size); }
   g.translate(size / 2, size / 2); g.scale(size / 2 / SPREAD, size / 2 / SPREAD);
-  if (clear) { g.fillStyle = s.tint ? 'rgb(46 104 214 / .62)' : 'rgb(226 234 240 / .16)'; circle(g, 0, 0, 1.02); g.fill(); }
+  if (clear) { g.fillStyle = s.tint ? 'rgb(46 104 214 / .62)' : s.film === 'hazy' ? 'rgb(229 231 229 / .6)' : 'rgb(226 234 240 / .16)'; circle(g, 0, 0, 1.02); g.fill(); }
   if (s.film === 'fiberskyn') hide(g);
   if (s.tint) { const next = rolls(41); for (let i = 0; i < 46; i++) { const a = next() * 6.28, d = sqrt(next()) * .92, r = .01 + next() * .06; g.fillStyle = 'rgb(150 190 250 / .16)'; g.beginPath(); g.ellipse(cos(a) * d, sin(a) * d, r, r * (.4 + next() * .5), next() * 3, 0, 2 * PI); g.fill(); } }
   if (s.dot) { circle(g, 0, 0, s.dot); g.fillStyle = 'rgb(120 120 132 / .42)'; g.fill(); band(g, s.dot, .005, 'rgb(90 90 100 / .3)'); } // 아랫면에 붙어 코팅 너머로 비친다
@@ -99,16 +104,8 @@ export function headSkin(s, brand, wear = 0, { kick = false, size = 1024 } = {})
   for (const [r, w, color = 'rgb(10 10 11 / .94)'] of s.lines ?? []) band(g, r, w, color);
   if (s.mesh) { band(g, s.mesh, .026, 'rgb(188 191 191 / .7)'); g.setLineDash([.006, .007]); band(g, s.mesh, .024, 'rgb(60 63 66 / .5)'); g.setLineDash([]); }
   if (s.holes) for (let i = 0; i < 22; i++) { const a = (i + .5) / 22 * 2 * PI; circle(g, cos(a) * s.holes, sin(a) * s.holes, .0085); g.fillStyle = '#1b1b1c'; g.fill(); }
-  if (s.print) {
-    const [top, low, w, ...lines] = s.print, onRing = s.ring && clear && low > s.ring[0] - .04 && brand === 'Aquarian';
-    if (onRing) { g.save(); circle(g, 0, 0, s.ring[1] - .008); g.arc(0, 0, s.ring[0] + .006, 0, 2 * PI, true); g.clip(); g.fillStyle = '#e9e9e6'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1, -PI / 2 - .33, -PI / 2 + .33); g.fill(); g.restore(); }
-    mark(g, brand, 0, -(top + low) / 2, onRing ? w * .8 : w, top - low, ink);
-    for (const [text, y, h] of lines) {
-      if (brand === 'Evans') { words(g, text, w / 2, -y, h, ink, 'right'); const t = g.measureText(text).width; g.strokeStyle = ink; g.lineWidth = .003; g.strokeRect(-w / 2, -y - h / 2 + .003, w - t - .02, h - .006); }
-      else words(g, text, 0, onRing ? -(s.ring[0] - .035) : -y, h, ink);
-    }
-  }
-  if (wear > 0) wearing(g, wear, { clear, kick });
+  if (s.print && (!bare || onRing(s, brand))) headPrint(g, s, brand, ink);
+  if (worn) wearing(g, size, worn, { clear, r });
   return c;
 }
 
@@ -124,11 +121,11 @@ export function holeMask(holes) {
   }
   return c;
 }
-const PALE = new Set(['dark', 'dry']);
+export const PALE_INK = new Set(['dark', 'dry']); // 어두운 심벌에는 밝은 글자
 /** 심벌에 찍힌 글자. 위 절반은 브랜드, 아래 절반은 모델 이름 */
-export function cymbalInk(p, finish) {
-  const c = canvas(512, 384), g = c.getContext('2d'), ink = PALE.has(finish) ? 'rgb(226 214 190 / .92)' : 'rgb(16 13 10 / .9)';
-  mark(g, p.brand, 256, 124, 490, 236, ink);
+export function cymbalInk(p, finish, k = 1) {
+  const c = canvas(512 * k, 384 * k), g = c.getContext('2d'), ink = PALE_INK.has(finish) ? 'rgb(226 214 190 / .92)' : 'rgb(16 13 10 / .9)';
+  g.scale(k, k); mark(g, p.brand, 256, 124, 490, 236, ink);
   const name = p.name.replace(/ (Hi-?Hats?|Hats)$/i, ''), s = min(62, 480 / (name.length * .58)); g.font = `600 ${s}px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText(name, 256, 300, 490);
   words(g, p.size.replace('″', '″ / ') + `${Math.round(parseFloat(p.size) * 2.54)}cm`, 256, 352, 19, ink, 'center', 500);
   return c;
@@ -144,7 +141,7 @@ export function badge(brand) {
   return c;
 }
 /** 베이스 드럼 앞 헤드의 이름 */
-export function frontInk(brand, light) { const c = canvas(1024, 512), g = c.getContext('2d'); mark(g, brand, 512, 256, 1000, 440, light ? '#ecebe6' : '#151517'); return c; }
+export function frontInk(brand, color = '#151517') { const c = canvas(1024, 512); mark(c.getContext('2d'), brand, 512, 256, 1000, 440, color); return c; }
 
 // ── 스틱 ──────────────────────────────────────────────
 export const STICK_INK = { lo: 34, hi: 254, arc: 1.25 }; // 글자를 찍는 자리: 뒤끝에서 mm, 앞면에서 양쪽으로 라디안

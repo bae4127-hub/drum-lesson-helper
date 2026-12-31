@@ -208,8 +208,6 @@ export class PatternSequencer {
     if (!this.arch) this.base = this.peak = bpm;
   }
 
-  shiftTo(time) { this.anchor.time += time - this.nextTime; }
-
   next() {
     const e = this.list.shift();
     const event = { ...e, time: this.#time(e), bpm: this.bpm, loop: this.loop, ...(e.until && { len: e.until * this.spt }) };

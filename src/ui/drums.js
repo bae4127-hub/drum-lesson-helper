@@ -1,16 +1,22 @@
 // 내 드럼: 방의 가구에서 악기를 꺼내 치고, 헤드를 갈아 끼우고, 무대에 놓고, 안 쓰는 것은 보관함에 넣는다.
-import { h, icon, toast, sheet, line, head } from './dom.js';
+import { h, icon, toast, sheet, line, head, calm } from './dom.js';
 import { drumStage, VIEWS } from './stage.js';
 import { roomStage } from './room.js';
 import { unlock, stroke, sing } from '../audio.js';
 import { voiceOf } from '../play/made.js';
-import { product, KINDS, PART_OF, HIGH, isDrum, onFloor, kindName, inches, headFits, shopPhoto, specOf } from '../gear.js';
+import { giveOut } from '../clicks.js';
+import { product, KINDS, PART_OF, HIGH, SIDES, isDrum, hasBottom, onFloor, kindName, inches, headFits, shopPhoto, specOf, plyOf } from '../gear.js';
 import { strokeAt, canStrike, blend } from '../room.js';
 import * as S from '../store.js';
-import { sizeOf } from '../models.js';
+import { sizeOf, stock } from '../models.js';
+import { SHAPES } from '../shapes.js';
+import { headSkin } from '../prints.js';
+import { wornFilm } from '../wear.js';
+import { won } from '../game.js';
 import { dayKey, shortDate, spell } from '../time.js';
+import { render as galleryPage } from './gallery.js';
 
-const PAGES = { setup: setupPage, gear: gearPage };
+const PAGES = { setup: setupPage, gear: gearPage, gallery: galleryPage };
 export const render = app => (PAGES[app.page?.name] ?? home)(app);
 const go = (app, name, more) => app.go('drums', { name, ...more });
 
@@ -38,28 +44,35 @@ function home(app, uid = null) {
   const { state } = app, tools = h('nav', { class: 'room-tools', 'aria-label': '내 드럼 메뉴' }), back = h('button', { class: 'iconbtn', 'aria-label': '뒤로', onclick: () => app.back() }, icon('back')), title = h('h1');
   const plate = h('button', { class: 'room-plate', 'aria-haspopup': 'dialog' }), foot = h('div', { class: 'room-foot' }), none = h('div', { class: 'room-none' }, h('p', { class: 'ask' }), h('button', { class: 'btn', onclick: () => app.go('omuel', { name: 'shop' }) }, '악기점 가기'));
   const tray = h('div', { class: 'room-tray', role: 'group', 'aria-label': '보관함' });
-  let timer = 0, editing = false;
+  let timer = 0, editing = false; const past = []; // past 편집하는 동안 한 일. 나중 것부터 되돌린다
   const flush = () => { if (timer) { clearTimeout(timer); timer = 0; app.save(); } };
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { timer = 0; app.save(); }, SAVE_MS); };
   const strike = (id, s) => {
-    const g = S.gearOf(state, id), sound = play(state, id, s); // 소리가 먼저
-    if (isDrum(product(g.id))) { S.countHits(state, id); later(); }
+    const sound = play(state, id, s); // 소리가 먼저
+    if (S.countHits(state, id)) sound.then(stop => { if (stop) giveOut(state, id, stop); stage?.sync(); });
+    if (S.wears(state, id)) later();
     return sound;
   };
-  const stage = roomStage(state, { start: uid ? { uid } : spotAt, onpick: id => go(app, 'gear', { id }), onwalk: b => { spotAt = { type: b.type, n: b.n }; }, onstrike: strike, onstash: stash, onrack: racks => { state.racks = racks; app.save(); }, onfail: () => { view.replaceChildren(plain(app, now)); el.classList.add('flat'); } });
+  const stage = roomStage(state, { start: uid ? { uid } : spotAt, onpick: id => go(app, 'gear', { id }), onwalk: b => { spotAt = { type: b.type, n: b.n }; }, onstrike: strike, onstash: stash, onrack: move, ondoor: later, onfail: () => { view.replaceChildren(plain(app, now)); el.classList.add('flat'); } });
   const view = h('div', { class: 'stagebox room-view' }), el = h('div', { class: 'page room' }, h('header', { class: 'hero top' }, back, title, tools), view);
   let now = null;
   /** 편집: 악기를 누르면 보관함에 들어가고, 아래에 늘어선 것을 누르면 방으로 돌아온다. */
-  function stash(id) { const pose = S.poseOf(state, id); S.putAway(state, id); app.save(); stage?.stash(id); toast('보관함으로 이동', { label: '되돌리기', run: () => { unstash(id); if (pose && !S.poseOf(state, id)) { state.setup.push(pose); app.save(); } } }); bar(); }
-  function unstash(id) { if (!S.gearOf(state, id)?.stored) return; S.putAway(state, id, false); app.save(); if (stage) stage.unstash(id); bar(); }
-  function edit(on) { editing = on; el.classList.toggle('editing', on); bar(); stage?.edit(on, () => (tray.offsetWidth < view.offsetWidth ? { r: tray.offsetWidth, b: 0 } : { r: 0, b: tray.offsetHeight })); }
+  function stash(id) { const pose = S.poseOf(state, id); hide(id); past.push(() => { if (!unstash(id)) return false; if (pose && !S.poseOf(state, id)) { state.setup.push(pose); app.save(); } return true; }); bar(); }
+  function hide(id) { S.putAway(state, id); app.save(); stage?.stash(id); }
+  function unstash(id) { if (!S.gearOf(state, id)?.stored) return false; S.putAway(state, id, false); app.save(); stage?.unstash(id); bar(); return true; }
+  const fetch_ = id => { unstash(id); past.push(() => { const g = S.gearOf(state, id); if (g && !g.stored) hide(id); return Boolean(g); }); bar(); };
+  /** 악기를 옮겨 놓았다. 편집 밖에서는 알림에서 되돌린다. */
+  function move(racks, id) { const old = state.racks, undo = () => { state.racks = old; app.save(); stage.sync(); stage.find(id); return true; }; state.racks = racks; app.save(); if (editing) { past.push(undo); bar(); } else toast('자리 이동', { label: '되돌리기', run: undo }); }
+  function undo() { while (past.length && !past.pop()()); bar(); }
+  function edit(on) { editing = on; past.length = 0; el.classList.toggle('editing', on); bar(); stage?.edit(on, () => (tray.offsetWidth < view.offsetWidth ? { r: tray.offsetWidth, b: 0 } : { r: 0, b: tray.offsetHeight })); }
   function bar() {
     const kept = state.gear.filter(g => g.stored && product(g.id)), seen = kept.length < state.gear.length;
-    tools.replaceChildren(...(editing ? [h('button', { class: 'done', onclick: () => edit(false) }, '완료')] : [state.gear.length > 0 && h('button', { onclick: () => edit(true) }, '편집'), state.gear.some(x => onFloor(product(x.id)) && !x.stored) && h('button', { onclick: () => go(app, 'setup') }, '세팅')]).filter(Boolean));
+    tools.replaceChildren(...(editing ? [past.length > 0 && h('button', { 'aria-label': '되돌리기', onclick: undo }, icon('undo', 22)), h('button', { class: 'done', onclick: () => edit(false) }, '완료')] : [state.gear.length > 0 && h('button', { onclick: () => edit(true) }, '편집'), state.gear.some(x => onFloor(product(x.id)) && !x.stored) && h('button', { onclick: () => go(app, 'setup') }, '세팅'),
+      h('button', { onclick: () => go(app, 'gallery') }, '전시장')]).filter(Boolean));
     if (!now) title.textContent = editing ? '편집' : '내 드럼';
-    tray.hidden = !stage; tray.inert = !editing; const x = tray.scrollLeft; tray.replaceChildren(h('small', {}, '보관함'), kept.length ? '' : h('span', { class: 'empty' }, '비어 있음'), ...kept.reverse().map(g => tile(thumb(g), product(g.id).name, () => unstash(g.uid), { 'aria-label': `${product(g.id).brand} ${product(g.id).name} 꺼내기` }))); tray.scrollLeft = x;
+    tray.hidden = !stage; tray.inert = !editing; const x = tray.scrollLeft; tray.replaceChildren(h('small', {}, '보관함'), kept.length ? '' : h('span', { class: 'empty' }, '비어 있음'), ...kept.reverse().map(g => tile(thumb(g), product(g.id).name, () => fetch_(g.uid), { 'aria-label': `${product(g.id).brand} ${product(g.id).name} 꺼내기` }))); tray.scrollLeft = x;
     none.hidden = seen; none.firstChild.textContent = state.gear.length ? '모두 보관함에 있음' : '소장 악기 없음'; none.lastChild.hidden = state.gear.length > 0;
-    if (!stage) view.replaceChildren(plain(app, now, editing && { stash, unstash }));
+    if (!stage) view.replaceChildren(plain(app, now, editing && { stash, unstash: fetch_ }));
   }
   if (stage) tools.before(stage.names), view.append(stage.el, none, h('div', { class: 'room-held' }, foot, plate)); view.append(tray); if (!stage) el.classList.add('flat');
 
@@ -81,7 +94,7 @@ function home(app, uid = null) {
     if (g && editing) edit(false);
     el.classList.toggle('holding', Boolean(g)); back.hidden = !g; tools.hidden = Boolean(g); if (g) title.textContent = kindName(product(g.id).kind); bar();
     app.leave = flush;
-    if (g) { const p = product(g.id); plate.onclick = () => about(app, g); plate.replaceChildren(h('small', {}, g.demo ? `${p.brand} · 예시` : p.brand), h('b', {}, p.name), h('span', {}, g.size ? `${g.size}″` : p.size ?? ''), icon('up', 20)); if (was !== id) feet(g); }
+    if (g) { const p = product(g.id); plate.onclick = () => about(app, g); plate.replaceChildren(h('small', {}, p.brand), h('b', {}, p.name), h('span', {}, g.size ? `${g.size}″` : p.size ?? ''), icon('up', 20)); if (was !== id) feet(g); }
     if (!stage) return;
     stage.sync();
     if (g) stage.hold(id, !was && !room.shown || Boolean(was && was !== id)); else if (was) stage.release();
@@ -95,12 +108,12 @@ function home(app, uid = null) {
 /** 3D를 그릴 수 없는 기기: 그림이 있는 목록. 편집할 때는 보관함에 있는 것도 아래에 이어진다. */
 function plain(app, uid, edit = null) {
   const { state } = app, g = uid && S.gearOf(state, uid);
-  if (g) { const p = product(g.id), pic = h('img', { src: shopPhoto(p, g.finish), alt: '' }), tap = () => { play(state, g.uid, strokeAt(p.kind, 0)); if (isDrum(p)) { S.countHits(state, g.uid); app.save(); } };
+  if (g) { const p = product(g.id), pic = h('img', { src: shopPhoto(p, g.finish), alt: '' }), tap = () => { const sound = play(state, g.uid, strokeAt(p.kind, 0)); if (S.countHits(state, g.uid)) sound.then(stop => stop && giveOut(state, g.uid, stop)); if (S.wears(state, g.uid)) app.save(); };
     return h('div', { class: 'plain' }, canStrike(p.kind) ? h('button', { class: 'display', 'aria-label': `${p.name} 치기`, onclick: tap }, pic) : h('div', { class: 'display' }, pic), h('h2', {}, `${p.brand} ${p.name}`), detail(app, g)); }
   if (!state.gear.length) return h('div', { class: 'plain stack' }, h('p', { class: 'ask' }, '소장 악기 없음'), h('button', { class: 'btn primary', onclick: () => app.go('omuel', { name: 'shop' }) }, '악기점 가기'));
   const row = (x, value, run) => h('li', {}, line(label(x), value, () => run(x.uid), { lead: thumb(x), cls: 'gearline' })), seen = sorted(state);
   if (!seen.length && !edit) return h('p', { class: 'plain ask' }, '모두 보관함에 있음');
-  return h('ul', { class: 'lines plain' }, seen.map(x => (edit ? row(x, '넣기', edit.stash) : row(x, x.demo ? '예시' : '', id => go(app, 'gear', { id })))), edit && state.gear.filter(x => x.stored && product(x.id)).map(x => row(x, '꺼내기', edit.unstash)));
+  return h('ul', { class: 'lines plain' }, seen.map(x => (edit ? row(x, '넣기', edit.stash) : row(x, '', id => go(app, 'gear', { id })))), edit && state.gear.filter(x => x.stored && product(x.id)).map(x => row(x, '꺼내기', edit.unstash)));
 }
 
 // ── 세팅 ──────────────────────────────────────────────
@@ -144,19 +157,50 @@ function setupPage(app) {
 function gearPage(app) { return home(app, S.gearOf(app.state, app.page.id) ? app.page.id : null); }
 const about = (app, g) => { const p = product(g.id); sheet(p.name, close => detail(app, g, close)); };
 
+/** 끼울 헤드, 또는 끼울 북 한 줄. 누르면 바로 끼워진다. */
+const strip = (title, tiles) => h('section', { class: 'gear-strip', 'aria-label': title }, h('h3', {}, title), h('div', {}, tiles));
+/** 북의 상피와 하피. 두 자리가 나란히 있고, 고른 자리에 끼울 것이 바로 밑에 늘어선다. 끼우면 그 소리가 나고 창은 그대로라 이어서 견줄 수 있다. */
+function films(app, g, close, onfit) {
+  const { state } = app, p = product(g.id), two = hasBottom(p), on = s => g[S.SLOT[s]] ?? null, marks = {}, row = h('div'), size = `${inches(p)}″`;
+  let side = 'top';
+  const fade = el => { if (!calm()) el.animate([{ opacity: 0 }, { opacity: 1 }], 240); };
+  const where = x => { const d = S.drumWith(state, x.uid); return !d || on(side) === x.uid ? '' : d === g ? SIDES.find(([s]) => s !== side)[1] : product(d.id).name; }; // 이 헤드가 지금 끼워진 곳
+  /** 위에서 내려다본 헤드. 친 자국까지 그대로 보여서 얼마나 닳았는지는 따로 적지 않는다. */
+  const skin = (uid, s, size) => { const x = product(S.gearOf(state, uid)?.id), spec = x ? { ...SHAPES[x.id], ply: plyOf(x) } : stock(p.kind, s), { r } = sizeOf(p), c = headSkin(spec, x?.brand, marks[uid ?? s] ??= wornFilm(spec, r, S.wornLook(state, { ...g, [S.SLOT[s]]: uid }, s), 256), { r: r * 1000, size }); c.className = 'heads-skin'; return c; };
+  const put = uid => { S.fitHead(state, g.uid, uid, side); hit(state, g.uid, PART_OF[p.kind]); app.save(); draw(); onfit?.(); requestAnimationFrame(() => room?.stage?.sync()); }; // 소리가 먼저. 3D를 다시 만드는 일은 그다음
+  const choice = x => { const at = h('small'), b = tile(skin(x?.uid ?? null, side, 168), x ? product(x.id).name : '기본', () => put(x?.uid ?? null)); b.append(at); return Object.assign(b, { draw() { b.setAttribute('aria-pressed', String(on(side) === (x?.uid ?? null))); at.textContent = x ? where(x) : ''; } }); };
+  const places = two ? SIDES.map(([s, name]) => Object.assign(h('button', { onclick: () => { if (side === s) return; side = s; lay(); } }), { draw() {
+    const uid = on(s), x = S.gearOf(state, uid), first = !this.firstChild; this.setAttribute('aria-pressed', String(side === s));
+    if (this.on === uid) return;
+    this.on = uid; this.replaceChildren(skin(uid, s, 336), h('small', {}, name), h('b', {}, x ? product(x.id).name : '기본')); if (!first) fade(this);
+  } })) : [];
+  const draw = () => { for (const b of [...places, ...row.children]) b.draw?.(); };
+  function lay() {
+    const mine = state.gear.filter(x => product(x.id)?.kind === 'head' && (!x.stored || x.uid === on(side)) && headFits(x, g, side)), name = two ? SIDES.find(([s]) => s === side)[1] : '헤드';
+    row.replaceChildren(choice(null), ...mine.map(choice), tile(icon('plus', 22), `${size} ${name}`, () => { close(); app.go('omuel', { name: 'goods', id: 'head', only: { size: [size], ...(two && { side: [side === 'top' ? name : `${p.kind === 'snare' ? '스네어' : '톰'} ${name}`] }) } }); }, { 'aria-label': `악기점의 ${size} ${name}` }));
+    draw(); fade(row); requestAnimationFrame(() => { const b = row.querySelector('[aria-pressed=true]'); row.scrollLeft = b.offsetLeft - row.firstChild.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; });
+  }
+  lay();
+  return h('section', { class: 'heads', 'aria-label': '헤드' }, two ? h('div', { class: 'heads-places', role: 'group', 'aria-label': '자리' }, places) : h('h3', {}, '헤드'), h('div', { class: 'gear-strip' }, row));
+}
+
+/** 강화 한 줄. 누르면 바로 되고, 이미 했거나 찢어지고 깨졌으면 줄이 없다. 돈이 모자라면 모자라는 만큼이 적힌다. */
+function firm(app, g) {
+  const { state } = app, p = product(g.id), name = p.kind === 'cowbell' ? '카우벨 강화' : hasBottom(p) ? '상피 강화' : '헤드 강화', cost = h('span', { class: 'value' });
+  const done = () => { app.save(); el.draw(); }, run = () => { const uid = S.strengthen(state, g.uid); if (!uid) return; done(); toast(`${name} 완료`, { label: '되돌리기', run: () => { if (S.undoStrengthen(state, uid)) done(); } }); };
+  const el = h('button', { type: 'button', class: 'line', onclick: run }, h('span', { class: 'what' }, name), cost);
+  el.draw = () => { const price = S.firmPrice(state, g.uid), short = price - S.balance(state); el.hidden = !price; el.disabled = short > 0; cost.textContent = short > 0 ? `${won(short)} 부족` : won(price); };
+  el.draw(); return el;
+}
+
 /** 한 걸음 안쪽: 헤드, 무대, 받은 날과 규격 */
 function detail(app, g, close = () => {}) {
-  const { state } = app, p = product(g.id), isHead = p.kind === 'head', on = S.poseOf(state, g.uid), drum = isHead && S.drumWith(state, g.uid);
+  const { state } = app, p = product(g.id), on = S.poseOf(state, g.uid), hard = p.kind !== 'head' && S.wears(state, g.uid) && firm(app, g);
   const since = g.at ? state.sessions.reduce((n, s) => (s.startedAt >= g.at ? n + s.seconds : n), 0) : 0;
-  const done = () => { app.save(); close(); app.render(); if (!isHead) hit(state, g.uid, PART_OF[p.kind]); };
-  /** 끼울 헤드, 또는 끼울 북. 누르면 바로 끼워진다. */
-  const strip = (title, tiles) => h('section', { class: 'gear-strip', 'aria-label': title }, h('h3', {}, title), h('div', {}, tiles));
-  const heads = () => { const mine = state.gear.filter(x => product(x.id)?.kind === 'head' && (!x.stored || x.uid === g.head) && headFits(x, g)), pick = uid => { S.fitHead(state, g.uid, uid); done(); }, on = uid => ({ 'aria-pressed': String((g.head ?? null) === uid) });
-    return strip('헤드', [tile(h('i'), '기본', () => pick(null), on(null)), mine.map(x => { const at = S.drumWith(state, x.uid); return tile(thumb(x), at && at !== g ? `${product(x.id).name} · ${product(at.id).name}` : product(x.id).name, () => pick(x.uid), on(x.uid)); }),
-      tile(icon('plus', 22), `${inches(p)}″ 헤드`, () => { close(); app.go('omuel', { name: 'goods', id: 'head' }); }, { 'aria-label': `악기점의 ${inches(p)}″ 헤드` })]); };
-  const drums = () => { const fits = state.gear.filter(x => product(x.id) && isDrum(product(x.id)) && !x.stored && headFits(g, x));
-    return fits.length > 0 && strip('끼울 북', fits.map(x => tile(thumb(x), product(x.id).name, () => { const off = x === drum; S.fitHead(state, x.uid, off ? null : g.uid); if (off) return done(); app.save(); close(); go(app, 'gear', { id: x.uid }); hit(state, x.uid, PART_OF[product(x.id).kind]); }, { 'aria-pressed': String(x === drum) }))); }; // 끼웠으면 그 북을 바로 보여 준다
-  return [isDrum(p) && !p.made && heads(), isHead && drums(), onFloor(p) && h('div', { class: 'lines' },
+  /** 헤드를 끼울 북. 끼웠으면 그 북을 바로 보여 준다. */
+  const drums = ([side, name]) => { const fits = state.gear.filter(x => product(x.id) && !x.stored && headFits(g, x, side)), drum = S.drumWith(state, g.uid, side);
+    return fits.length > 0 && strip(p.side === 'both' ? `${name}로 끼울 북` : '끼울 북', fits.map(x => tile(thumb(x), product(x.id).name, () => { const off = x === drum; S.fitHead(state, x.uid, off ? null : g.uid, side); app.save(); close(); if (off) return app.render(); go(app, 'gear', { id: x.uid }); hit(state, x.uid, PART_OF[product(x.id).kind]); }, { 'aria-pressed': String(x === drum) }))); };
+  return [isDrum(p) && !p.made && films(app, g, close, hard.draw), p.kind === 'head' && SIDES.map(drums), onFloor(p) && h('div', { class: 'lines' }, hard,
     line(on ? '무대에서 빼기' : '무대에 놓기', '', () => { if (on) S.takeOff(state, g.uid); else { S.putOn(state, g.uid); chosen = g.uid; } app.save(); close(); if (on) { app.render(); toast('무대에서 내림'); } else go(app, 'setup'); })),
   facts([['받은 날', g.at && shortDate(dayKey(g.at))], ['받은 뒤로 연습', since >= 60 && spell(since)], ...specOf(p, g)])];
 }

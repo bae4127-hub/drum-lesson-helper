@@ -74,7 +74,7 @@ function goal(app) {
     h('span', { class: 'left' }, left > 0 ? [h('span', {}, h('small', {}, '남은 돈'), h('b', {}, won(left))), h('span', {}, h('small', {}, '연습'), h('b', {}, spell(secondsFor(left, HOURLY) + 59)))] : [h('span', {}, h('small', {}, '구매 뒤 잔액'), h('b', {}, won(-left)))])));
 }
 
-const WAYS = [[null, '전체'], ['in', '입금'], ['out', '출금']], SIGN = { work: 'metro', task: 'check', gift: 'box', shed: 'gear', etc: 'pen' };
+const WAYS = [[null, '전체'], ['in', '입금'], ['out', '출금']], SIGN = { work: 'metro', task: 'check', gift: 'box', shed: 'gear', firm: 'drums', etc: 'pen' };
 /** 기록 앞의 그림: 산 것은 그 물건, 테마는 그 색, 나머지는 뜻 그림 */
 function face(state, e) {
   const order = e.order && state.orders.find(o => o.id === e.order), p = order && product(order.items[0].id);

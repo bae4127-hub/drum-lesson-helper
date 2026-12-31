@@ -59,9 +59,9 @@ export function orderPage(app) {
     h('section', { class: 'way-now' }, !o.canceledAt && boxPic(o), h('h2', {}, state_), h('p', {}, o.canceledAt ? dayText(o.canceledAt) : o.openedAt ? dayText(o.openedAt) : t.arrived ? t.last.place : `${t.last.place} · ${whenOf(t)}`),
       (live && t.arrived || undo) && h('div', { class: 'acts' }, live && t.arrived && h('button', { class: 'btn primary', onclick: () => unbox(app, o) }, '상자 열기'),
         undo && h('button', { class: 'btn', onclick: () => { if (!S.undoOrder(state, o.id)) return toast('되돌리기 불가'); app.save(); app.back(); toast(`${won(o.total)} 환불`); } }, icon('undo', 18), '구매 되돌리기'))),
-    h('ul', { class: 'om-items' }, o.items.map(i => h('li', {}, h('button', { disabled: !product(i.id), onclick: () => go(app, 'item', { id: i.id }) }, itemLine(i, !o.demo && paidTag(i)))))),
+    h('ul', { class: 'om-items' }, o.items.map(i => h('li', {}, h('button', { disabled: !product(i.id), onclick: () => go(app, 'item', { id: i.id }) }, itemLine(i, paidTag(i)))))),
     !o.canceledAt && h('section', {}, title('배송'), trail(t)),
-    h('section', {}, title('결제'), table([...(o.demo ? [['결제 금액', '예시']] : billTable(o.items, o.fee, o.total)), ['주문', dayText(o.at)], !o.canceledAt && !t.canCancel && ['운송장', `${COURIER} ${waybill(o)}`], ['배송 요청', o.request]], 'bill')),
+    h('section', {}, title('결제'), table([...billTable(o.items, o.fee, o.total), ['주문', dayText(o.at)], !o.canceledAt && !t.canCancel && ['운송장', `${COURIER} ${waybill(o)}`], ['배송 요청', o.request]], 'bill')),
     live && t.canCancel && !undo && h('button', { class: 'btn quiet danger', onclick: () => ask('주문 취소', `${won(o.total)} 환불`, '주문 취소', () => { const ok = S.cancelOrder(state, o.id); app.save(); app.render(); if (!ok) toast('집화 뒤라 취소 불가'); }) }, '주문 취소'));
 }
 

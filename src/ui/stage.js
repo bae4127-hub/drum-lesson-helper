@@ -1,7 +1,7 @@
 // 3D 무대. 악기를 어디든 놓을 수 있고, 받침은 놓인 자리에 맞춰 저절로 바뀐다. 화면에 그리는 도구는 하나만 두고 돌려 쓴다.
 import { h, calm } from './dom.js';
 import { T, Kit, model, mat, sizeOf } from '../models.js';
-import { product, isDrum, PART_OF, WIDE } from '../gear.js';
+import { product, isDrum, inches, PART_OF, WIDE } from '../gear.js';
 import * as S from '../store.js';
 
 const DEG = Math.PI / 180, { sin, cos, tan, atan2, hypot, min, max, abs, PI } = Math;
@@ -16,20 +16,20 @@ function renderer() {
     gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
     gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap; gl.shadowMap.autoUpdate = false;
     gl.debug.checkShaderErrors = false; // 확인하려고 기다리면 화면이 멈춘다
-    gl.domElement.addEventListener('webglcontextrestored', () => active?.draw());
+    const ready = gl.compileAsync; gl.compileAsync = (...a) => { const done = ready.apply(gl, a); gl.getContext().flush(); return done; }; // 바로 내보내지 않으면 마지막 셰이더 하나가 몇 초씩 밀린다
+    gl.domElement.addEventListener('webglcontextrestored', () => { for (const mood in envs) delete envs[mood]; if (lit) light(...lit); active?.draw(); }); // 비치는 조명도 함께 사라져서 다시 만들지 않으면 까맣게 나온다
   } catch { gl = null; }
   return gl;
 }
 
+/** 그리는 판에 보이는 것을 옮겨 그린 한 장 */
+function copy(c) { const still = h('canvas', { width: c.width, height: c.height }); still.getContext('2d').drawImage(c, 0, 0); return still; }
 /** 화면을 바꾸기 전에 지금 그림을 사진처럼 남긴다. 그리는 판은 하나라서 새 화면으로 옮겨 간다. */
 export function freeze() {
   const c = gl?.domElement;
   if (!active?.paint || !c?.isConnected || !c.width) return;
   active.paint();
-  const still = document.createElement('canvas');
-  still.width = c.width; still.height = c.height;
-  still.getContext('2d').drawImage(c, 0, 0);
-  c.after(still);
+  c.after(copy(c));
   c.remove();
 }
 
@@ -39,8 +39,9 @@ export function takeOver(api) { if (active !== api) active?.free?.(); active = a
 export const holds = api => active === api;
 
 // ── 빛: 스튜디오의 네모난 조명이 금속에 비친다 ────────
-const envs = {};
+const envs = {}; let lit = null;
 export function light(scene, mood = 'hall') {
+  lit = [scene, mood];
   if (!envs[mood]) {
     const room = new T.Scene(), panel = (x, y, z, w, d, v, c = [1, 1, 1]) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: new T.Color().setRGB(c[0] * v, c[1] * v, c[2] * v), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, .6, 0); room.add(m); };
     const shop = mood === 'shop'; // 상품은 흰 방에서, 무대는 어두운 홀에서 비춘다
@@ -218,10 +219,10 @@ export function drumStage(state, { onselect, onmove, label = '내 드럼' } = {}
   scene.add(ground, stool());
   const ring = new T.Mesh(new T.TorusGeometry(1, .006, 10, 90), new T.MeshBasicMaterial({ color: 0xffc220 })); ring.visible = false; scene.add(ring);
 
-  function put(uid, p, finish, head, pose, wear = 0) {
+  function put(uid, p, finish, pose, ...films) {
     const { r, d } = p.kind === 'cowbell' ? { r: .07, d: 0 } : sizeOf(p), g = new T.Group(), body = new T.Group();
     const it = { uid, p, pose, r, d, g, body, stand: null };
-    jobs.push(() => body.add(model(p.id, finish, head, null, wear))); g.add(body);
+    jobs.push(() => body.add(model(p.id, finish, ...films))); g.add(body);
     if (!isDrum(p) && p.kind !== 'cowbell') g.add(topper(p.kind));
     it.solid = new T.Mesh(isDrum(p) ? new T.CylinderGeometry(r + .02, r + .02, d + .03, 24) : p.kind === 'cowbell' ? new T.BoxGeometry(.13, .09, .2) : new T.CylinderGeometry(r, r, .05, 32)); // 손가락이 닿는 넉넉한 모양
     it.solid.position.y = isDrum(p) ? -d / 2 : 0; it.solid.visible = false; it.solid.userData.it = it; g.add(it.solid);
@@ -237,7 +238,7 @@ export function drumStage(state, { onselect, onmove, label = '내 드럼' } = {}
     if (it.stand) { scene.remove(it.stand); it.stand.traverse(o => o.geometry?.dispose()); }
     it.stand = stand(it, items); scene.add(it.stand);
   }
-  for (const pose of state.setup) { const g = S.gearOf(state, pose.uid); put(pose.uid, product(g.id), g.finish, S.headOf(state, g), pose, S.wornLook(state, g)); }
+  for (const pose of state.setup) { const g = S.gearOf(state, pose.uid); put(pose.uid, product(g.id), g.finish, pose, S.headOf(state, g), null, S.wornLook(state, g), S.headOf(state, g, 'bottom'), S.wornLook(state, g, 'bottom')); }
   items.forEach(prop); dirt.clear();
 
   // ── 시점 ──
@@ -345,24 +346,29 @@ export function drumStage(state, { onselect, onmove, label = '내 드럼' } = {}
   return api;
 }
 
-/** 악보의 악기 이름으로 지금 무대의 소리를 찾는다. 없으면 녹음 그대로. */
+/** 악보의 악기 이름으로 지금 무대의 소리를 찾는다. 없거나 찢어졌으면 녹음 그대로. */
 export function soundOf(state, part) {
-  const kind = part === 'pedal' ? 'hihat' : Object.keys(PART_OF).find(k => PART_OF[k] === part), pose = S.kindOnStage(state, kind)[0];
+  const kind = part === 'pedal' ? 'hihat' : Object.keys(PART_OF).find(k => PART_OF[k] === part), pose = S.kindOnStage(state, kind).find(x => !S.isBroken(state, S.gearOf(state, x.uid)));
   return pose && S.toneAt(state, pose.uid);
 }
 
-/** 상품 하나를 돌려 본다. onready는 처음 그릴 준비가 되었을 때 */
-export function productStage(p, { finish = null, head = null, size = null, wear = 0, onready } = {}) {
+/** 상품 사진을 찍은 자리: [옆으로, 위로]도. art/gear.py의 VIEW와 같다 */
+const PHOTO = { snare: [-24, 26], tom: [-24, 24], floor: [-24, 18], kick: [32, 9], head: [0, 58], cowbell: [24, 34], stick: [0, 50] };
+/** 상품 하나를 돌려 본다. onready는 처음 그릴 준비가 되었을 때.
+    화면 속의 그림에서는 옆으로만 돌고 세로로 미는 것은 화면의 몫이다. 가득 펼치면(full) 어느 쪽으로든 돌고, 두 손가락으로 당겨 본다. */
+export function productStage(p, { finish = null, head = null, reso = null, size = null, wear = 0, onready } = {}) {
   const box = h('div', { class: 'gl still turn', role: 'img', 'aria-label': `${p.brand} ${p.name}` });
   if (!renderer()) return null;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, .05, 20), key = new T.DirectionalLight(0xfff2e2, 1.1), pivot = new T.Group();
   key.position.set(-1, 2, 1.4); scene.add(key, pivot); scene.environmentIntensity = .72; // 흰 바탕에서 나무와 금속이 바래 보이지 않게
-  let ready = false, az = p.kind === 'stick' ? 32 : -24, el = p.kind === 'head' ? 58 : p.kind === 'stick' ? 40 : isDrum(p) ? 26 : 34, R = 1, asked = false;
+  let ready = false, az = p.kind === 'stick' ? 32 : -24, el = p.kind === 'head' ? 58 : p.kind === 'stick' ? 40 : isDrum(p) ? 26 : 34, R = 1, asked = false, beater = null;
   function show(o) {
     pivot.clear();
-    const m = model(p.id, o.finish, o.head, o.size, o.wear), { r, d } = p.kind === 'head' ? { r: o.size * .0127, d: 0 } : p.kind === 'cowbell' ? { r: .09, d: 0 } : p.kind === 'stick' ? { r: .205, d: 0 } : sizeOf(p);
-    if (p.kind === 'kick') { m.rotation.x = 90 * DEG; m.position.z = d / 2; } else m.position.y = d / 2;
+    const m = model(p.id, o.finish, o.head, o.size, o.wear, o.reso), { r, d } = p.kind === 'head' ? { r: o.size * .0127, d: 0 } : p.kind === 'cowbell' ? { r: inches(p) * .018, d: 0 } : p.kind === 'stick' ? { r: .205, d: 0 } : sizeOf(p);
+    if (p.kind === 'kick') { m.rotation.set(90 * DEG, PI, 0, 'YXZ'); m.position.z = -d / 2; } else m.position.y = d / 2; // 베이스 드럼은 이름이 있는 앞면이 앞
     R = hypot(r, d / 2) * 1.08; pivot.add(m); draw();
+    if (p.kind === 'kick' && ready && beater !== (o.head?.id ?? null)) swing(o.head ? 156 : -24); // 고른 상피는 뒤에 있다
+    beater = o.head?.id ?? null;
   }
   function draw() { if (ready && !asked) { asked = true; requestAnimationFrame(frame); } }
   function frame() {
@@ -371,30 +377,64 @@ export function productStage(p, { finish = null, head = null, size = null, wear 
     const w = box.clientWidth, hh = box.clientHeight;
     if (!w) return;
     gl.setPixelRatio(min(devicePixelRatio, 2)); gl.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix();
+    camera.zoom = zoom; camera.setViewOffset(w, hh, -px, -py, w, hh);
     const dist = R / sin(13 * DEG) / min(1, camera.aspect), a = az * DEG, e = el * DEG;
     camera.position.set(sin(a) * cos(e) * dist, sin(e) * dist, cos(a) * cos(e) * dist); camera.lookAt(0, 0, 0); gl.render(scene, camera);
   }
   /** 가까이 찍은 사진. at은 가운데 볼 곳(m), zoom은 화면에 담을 크기(1이면 전체) */
   function shoot(canvas, { az: a, el: e, at = [0, 0, 0], zoom = 1 }) {
-    gl.setPixelRatio(1); gl.setSize(canvas.width, canvas.height, false); camera.aspect = canvas.width / canvas.height; camera.updateProjectionMatrix();
+    camera.zoom = 1; camera.clearViewOffset(); gl.setPixelRatio(1); gl.setSize(canvas.width, canvas.height, false); camera.aspect = canvas.width / canvas.height; camera.updateProjectionMatrix();
     const t = V(...at), dist = R * zoom / sin(13 * DEG) / min(1, camera.aspect);
     camera.position.set(sin(a * DEG) * cos(e * DEG), sin(e * DEG), cos(a * DEG) * cos(e * DEG)).multiplyScalar(dist).add(t); camera.lookAt(t); gl.render(scene, camera);
     const c = canvas.getContext('2d'); c.clearRect(0, 0, canvas.width, canvas.height); c.drawImage(gl.domElement, 0, 0);
   }
-  /** 돌려서 볼 수 있다는 것을 한 번 돌아 보여 준다. 손을 대면 바로 멈춘다. */
+  /** 옆으로 돌아 그쪽을 보여 준다 */
+  function swing(to) {
+    const from = az, t0 = performance.now(), step = now => { if (fingers.size || full || active !== api) return; const t = min(1, max(0, now - t0) / 800); az = from + (to - from) * t * t * (3 - 2 * t); draw(); if (t < 1) requestAnimationFrame(step); };
+    if (calm()) { az = to; draw(); } else requestAnimationFrame(step);
+  }
+  /** 상품 사진과 같은 자리에서 시작해, 돌려서 볼 수 있다는 것을 한 번 돌아 보여 준다. 손을 대면 바로 멈춘다. */
   function twirl() {
     if (calm()) return;
-    const to = az, t0 = performance.now(), step = now => { if (last || active !== api) return; const t = min(1, (now - t0) / 1500); az = to - 70 * (1 - t) ** 3; draw(); if (t < 1) requestAnimationFrame(step); };
-    az = to - 70; requestAnimationFrame(step);
+    const to = [az, el], from = PHOTO[p.kind] ?? [0, 60], t0 = performance.now(), step = now => {
+      if (fingers.size || full || active !== api) return;
+      const t = min(1, max(0, now - t0 - 160) / 1700), q = t * t * (3 - 2 * t); az = from[0] + (to[0] - from[0]) * q - 42 * sin(PI * t) ** 2; el = from[1] + (to[1] - from[1]) * q; draw();
+      if (t < 1) requestAnimationFrame(step);
+    };
+    [az, el] = from; requestAnimationFrame(step);
   }
-  let last = null;
-  box.addEventListener('pointerdown', e => { last = e; box.setPointerCapture(e.pointerId); });
-  box.addEventListener('pointermove', e => { if (!last) return; az -= (e.clientX - last.clientX) * .6; el = min(88, max(-40, el + (e.clientY - last.clientY) * .4)); last = e; draw(); });
-  for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { last = null; });
-  box.append(gl.domElement);
+  const fingers = new Map(), home = { az, el }; let full = false, zoom = 1, px = 0, py = 0, from = null, spin = [0, 0, 0], quick = 0; // px, py: 당겨 본 자리(가운데에서 떨어진 만큼)
+  const turn = (x, y) => { az -= x * .6 / zoom; if (full) el = min(88, max(-40, el + y * .4 / zoom)); draw(); };
+  /** (x, y)에 있던 것이 (tox, toy)에 오도록 k배로 당긴다 */
+  function pinch(k, x, y, tox = x, toy = y) {
+    const to = min(3, max(1, zoom * k)), hold = min(box.clientWidth, box.clientHeight) * (to - 1) / 2, keep = v => min(hold, max(-hold, v));
+    px = keep(tox - (x - px) * to / zoom); py = keep(toy - (y - py) * to / zoom); zoom = to; draw();
+  }
+  const middle = () => { const [a, b = a] = [...fingers.values()], r = box.getBoundingClientRect(); return [(a.x + b.x) / 2 - r.left - r.width / 2, (a.y + b.y) / 2 - r.top - r.height / 2, hypot(a.x - b.x, a.y - b.y)]; };
+  /** 손을 떼면 돌던 힘만큼 더 돌다가 멎는다 */
+  function coast() {
+    const run = quick = performance.now(); let was = run;
+    if (!calm()) requestAnimationFrame(function step(now) { if (quick !== run || active !== api || hypot(spin[0], spin[1]) < .02) return; const dt = min(40, max(1, now - was)); was = now; turn(spin[0] * dt, spin[1] * dt); for (const i of [0, 1]) spin[i] *= .994 ** dt; requestAnimationFrame(step); });
+  }
+  box.addEventListener('pointerdown', e => { quick = 0; spin = [0, 0, 0]; if (!fingers.size) from = { x: e.clientX, y: e.clientY, on: full, moved: false }; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (full) box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', e => {
+    const at = fingers.get(e.pointerId), x = e.clientX, y = e.clientY;
+    if (!at) return;
+    if (hypot(x - from.x, y - from.y) > 7) from.moved = true;
+    if (!from.on) { if (abs(x - from.x) < 7 || abs(y - from.y) > abs(x - from.x)) return; from.on = true; at.x = x; box.setPointerCapture(e.pointerId); }
+    const was = fingers.size > 1 && middle(), dx = x - at.x, dy = y - at.y; at.x = x; at.y = y;
+    if (was) { if (full) { const now = middle(); pinch(now[2] / max(1, was[2]), was[0], was[1], now[0], now[1]); } return; }
+    turn(dx, dy); const dt = max(4, e.timeStamp - spin[2]); spin = [dx / dt * .5 + spin[0] * .5, dy / dt * .5 + spin[1] * .5, e.timeStamp];
+  });
+  for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, e => { if (!fingers.delete(e.pointerId) || fingers.size) return; if (t === 'pointerup' && from.on && e.timeStamp - spin[2] < 60) coast(); });
+  box.addEventListener('wheel', e => { if (!full) return; e.preventDefault(); const r = box.getBoundingClientRect(); pinch(1.0016 ** -e.deltaY, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); }, { passive: false });
+  box.addEventListener('keydown', e => { const by = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key], k = { '+': 1.25, '=': 1.25, '-': .8 }[e.key]; if (!full || !(by || k)) return; e.preventDefault(); if (by) turn(...by); else pinch(k, 0, 0); });
+  box.append(gl.domElement); new ResizeObserver(draw).observe(box);
   active?.free?.();
-  const api = { el: box, show, draw, twirl, shoot(...shots) { if (!ready || active !== api) return; for (const [canvas, view] of shots) shoot(canvas, view); frame(); }, paint() { if (ready) gl.render(scene, camera); } };
+  const api = { el: box, show, draw, twirl, shoot(...shots) { if (!ready || active !== api) return; for (const [canvas, view] of shots) shoot(canvas, view); frame(); }, paint() { if (ready) gl.render(scene, camera); },
+    /** 움직이지 않고 눌렀는가 */ get tapped() { return !from?.moved; }, copy() { gl.render(scene, camera); return copy(gl.domElement); },
+    full(on) { full = on; if (on) box.tabIndex = 0; else box.removeAttribute('tabindex'); quick = 0; fingers.clear(); if (!on) { zoom = 1; px = py = 0; ({ az, el } = home); } draw(); } };
   active = api; gl.domElement.style.opacity = 0;
-  requestAnimationFrame(() => setTimeout(() => prepare([() => light(scene, 'shop'), () => show({ finish, head, size, wear })], scene, camera, () => active === api, () => { ready = true; draw(); onready?.(api); }))); // 화면이 먼저 뜨고 나서 만든다
+  requestAnimationFrame(() => setTimeout(() => prepare([() => light(scene, 'shop'), () => show({ finish, head, reso, size, wear })], scene, camera, () => active === api, () => { ready = true; draw(); onready?.(api); }))); // 화면이 먼저 뜨고 나서 만든다
   return api;
 }

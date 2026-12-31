@@ -2,7 +2,7 @@
 import * as S from './store.js';
 import { load, save, getAudio } from './persist.js';
 import { unlock, loadSounds, now, context, Runner } from './audio.js';
-import { beat, warm } from './clicks.js';
+import { beat, land, warm } from './clicks.js';
 import { Sequencer, goalOf, timerSize } from './sequencer.js';
 import { clock } from './time.js';
 import { findItem } from './course.js';
@@ -20,8 +20,9 @@ import * as drums from './ui/drums.js';
 import * as play from './ui/play.js';
 import * as omuel from './ui/omuel.js';
 import { settleSheet } from './ui/diary.js';
+import * as bonus from './ui/bonus.js';
 
-const TABS = [['today', '오늘'], ['metro', '메트로놈'], ['learn', '배우기'], ['drums', '내 드럼'], ['play', '놀이방'], ['omuel', '오무엘']];
+const TABS = [['today', '오늘'], ['metro', '메트로놈'], ['omuel', '오무엘'], ['drums', '내 드럼'], ['play', '놀이방'], ['learn', '배우기']];
 const VIEWS = { today, lessons, learn, metro, drums, play, omuel }; // 레슨 노트는 탭이 아니라 오늘 화면에서 들어간다
 const IDLE_MS = 10 * 60 * 1000, ANSWER_MS = 60 * 1000, LIVE_EVERY = 15, REST_SECONDS = 30 * 60;
 const $ = id => document.getElementById(id);
@@ -162,6 +163,7 @@ const practice = app.practice = {
     const end = () => { this.whole = true; this.stop({ why: item || !app.state.rhythm.timer.on ? undefined : `${this.goal}마디 완료` }); };
     this.runner = item ? new Runner(item.sequencer(now() + 0.12), { play: item.play, onEnd: end, onEvent: ev => {
       if (ev.kind === 'click' && ev.strong && !ev.counting) this.begun += 1;
+      land(app.state);
       app.live?.note?.(ev);
     } })
       : new Runner(new Sequencer(rhythm, now() + 0.12, Math.random, bar => { const { timer } = app.state.rhythm; return timer.on && timer.by === 'bars' && S.pendingBars(app.state) + bar >= this.goal; }), {
@@ -197,6 +199,7 @@ const practice = app.practice = {
     if (ev.bpm !== app.state.rhythm.bpm && ev.poly === undefined) { app.setRhythm({ bpm: ev.bpm }); app.live?.bpm?.(); app.overlay?.redraw?.(); }
     app.live?.beat?.(ev);
     app.overlay?.beat?.(ev);
+    if (land(app.state)) app.live?.redraw?.(); // 방금 찢어지거나 깨졌다. 박과 시간은 그대로 간다
     if (ev.sub || ev.poly !== undefined || !ev.audible) return;
     if (app.state.rhythm.flash) flash(ev.level);
     if (app.state.rhythm.vibrate) navigator.vibrate?.(ev.level === 3 ? 60 : 25);
@@ -219,6 +222,7 @@ const practice = app.practice = {
     const run = this.snapshot(seconds);
     const { item } = this;
     this.runner.stop();
+    land(app.state, true);
     this.runner = null;
     clearInterval(this.ticker);
     this.idle?.close();
@@ -267,6 +271,7 @@ function flash(level) {
 function drawNowbar() {
   const bar = $('nowbar');
   drawUpdate();
+  bonus.mark(app); // 목표를 채웠으면 탭에 점을 달고, 멈춰 있을 때 축하 화면을 연다
   bar.hidden = !practice.running || (practice.item ? app.tab === 'learn' && app.page?.id === practice.item.id : app.tab === 'metro');
   if (bar.hidden) return bar.replaceChildren();
   if (!bar.firstChild) bar.append(
@@ -312,9 +317,7 @@ $('tabs').append(...TABS.map(([id, name]) => h('button', { 'data-id': id, onclic
 softTouch();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paintTheme(app.trying ?? app.state.theme));
 loadSounds().catch(() => {}); // 실패하면 처음 소리를 낼 때 다시 시도하고 알려 준다
-const recovered = S.recoverLive(app.state);
-const lent = S.startTrial(app.state);
-if (lent || recovered) app.save();
+if (S.recoverLive(app.state)) app.save();
 app.render();
 if (loaded.broken) toast('저장된 자료 읽기 실패. 원본은 보관 중');
 else if (loaded.paid) {

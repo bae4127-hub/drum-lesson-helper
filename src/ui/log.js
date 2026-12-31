@@ -1,5 +1,5 @@
 // 연습 기록: 요일 막대, 그날의 연습, 지금까지의 모든 날. 앞쪽의 함수들은 화면 없이 셈만 한다.
-import { h, icon, head, figure, calm } from './dom.js';
+import { h, s, icon, head, figure, calm } from './dom.js';
 import { nameOf, editNote } from './diary.js';
 import { addDays, daysBetween, weekday, spell, fullDate, WEEKDAYS } from '../time.js';
 import * as S from '../store.js';
@@ -19,10 +19,6 @@ export function goalFrom(hours, minutes) {
   if (!/\d/.test(`${hours}${minutes}`)) return null;
   return Math.min(S.GOAL_MAX, Math.max(1, num(hours) * 60 + num(minutes)));
 }
-/** 누르고 있으면 4초에 차고, 손을 떼면 0.6초에 빠진다 */
-export const HOLD_MS = 4000;
-export const holdStep = (p, ms, down) => Math.min(1, Math.max(0, p + (down ? ms / HOLD_MS : -ms / 600)));
-
 /** 연습했거나 글을 남긴 날. 새 날부터: [{ day, seconds, bars }] */
 export function recordDays(state) {
   const out = new Map(S.practiceDays(state).map(d => [d.day, d]));
@@ -37,32 +33,46 @@ export function byMonth(days) {
 }
 
 // ── 요일 막대 ─────────────────────────────────────────
-const view = { off: 0, pick: null }; // 그날 화면에 다녀와도 보던 주와 고른 날이 남는다
+// 고른 날은 이 화면에서 보는 동안과 그날의 기록에 다녀올 때만 남는다. 날이 바뀌거나, 앱을 나갔다 오거나, 다른 화면에서 들어오면 다시 오늘이다
+const view = { off: 0, pick: null, day: null };
+globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') view.day = null; });
 const amount = (sec, bars) => [sec ? spell(sec) : '기록 없음', bars > 0 && `${bars}마디`].filter(Boolean).join(' · ');
 const range = days => {
   const [a, b] = [days[0], days[6]].map(d => d.split('-').map(Number));
   return `${a[1]}월 ${a[2]}일 – ${a[1] === b[1] ? '' : `${b[1]}월 `}${b[2]}일`;
 };
 
-/** 막대를 누르면 그 자리에서 골라지고, 고른 날을 한 번 더 누르면 그날의 기록이 열린다. 화면을 다시 그리지 않는다. */
+/** 선 옆 이름표의 가운데 높이(아래에서부터 px). 이름표는 { y: 선의 높이, h: 이름표의 높이 }. 두 선이 가까우면 위아래로 비켜 서고, 0과 top 밖으로는 나가지 않는다 */
+export function tagSpots(goal, avg, top) {
+  const inside = (y, h) => Math.min(top - h / 2, Math.max(h / 2, y));
+  if (!avg) return [inside(goal.y, goal.h)];
+  const over = goal.y >= avg.y, [low, high] = over ? [avg, goal] : [goal, avg], need = (low.h + high.h) / 2 + 2;
+  let a = inside(low.y, low.h), b = inside(high.y, high.h);
+  if (b - a < need) {
+    const mid = (a + b) / 2;
+    a = Math.max(low.h / 2, Math.min(mid - need / 2, top - high.h / 2 - need));
+    b = a + need;
+  }
+  return over ? [b, a] : [a, b];
+}
+
+/** 막대를 누르면 그날이 골라지고, 고른 날을 한 번 더 누르면 그 주의 합계가 된다. 기록은 위의 글자를 눌러 연다. 화면을 다시 그리지 않는다. */
 export function weekChart(app, today, onGoal) {
   const goal = app.state.settings.goalMinutes * 60;
   const list = recordDays(app.state), all = new Map(list.map(d => [d.day, d])), seconds = new Map(list.map(d => [d.day, d.seconds]));
   const first = list.at(-1)?.day ?? today, oldest = oldestWeek(first, today);
   let days, swiped = false, from = null;
+  const shownNow = globalThis.document?.getElementById('view')?.firstElementChild; // 아직 바뀌기 전의 화면
+  if (view.day !== today || !shownNow?.matches('.today, .today-log')) Object.assign(view, { off: 0, pick: today, day: today });
   view.off = Math.max(oldest, view.off);
 
   const open = d => app.go('today', d === today ? { name: 'log' } : { name: 'day', day: d });
-  const tap = d => {
-    if (view.pick === d && all.has(d)) return open(d);
-    view.pick = d;
-    draw();
-  };
+  const tap = d => { view.pick = view.pick === d ? null : d; draw(); };
   const move = step => {
     const next = Math.min(0, Math.max(oldest, view.off + step));
     if (next === view.off) return;
     view.off = next;
-    view.pick = null;
+    view.pick = next ? null : today;
     draw();
     if (!calm()) plot.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
   };
@@ -72,37 +82,60 @@ export function weekChart(app, today, onGoal) {
   const when = h('small', {}), value = h('b', {}), go = icon('next', 16);
   const shown = h('button', { type: 'button', class: 'wk-shown', 'aria-live': 'polite', onclick: () => view.pick && all.has(view.pick) && open(view.pick) }, when, h('span', {}, value, go));
   const cols = WEEKDAYS.map((name, i) => h('button', { type: 'button', class: 'wk-day', onclick: () => tap(days[i]) }, h('i', {}), h('span', {}, name)));
+  const bars = h('div', { class: 'wk-cols' }, cols);
   const goalLine = h('i', { class: 'wk-line goal', 'aria-hidden': 'true' }), avgLine = h('i', { class: 'wk-line avg', 'aria-hidden': 'true' });
-  const avgKey = h('span', { class: 'wk-key avg' });
-  const plot = h('div', { class: 'wk-plot', role: 'group', 'aria-label': '요일별 연습 시간' }, goalLine, avgLine, cols);
+  // 선의 이름은 선의 왼쪽 끝에 붙는다. 목표는 누르면 바로 고친다
+  const goalTag = h('button', { type: 'button', class: 'wk-tag goal', 'aria-label': `하루 목표 ${spell(goal)} 바꾸기`, onclick: onGoal }, h('span', {}, h('small', {}, '목표'), h('b', {}, spell(goal))));
+  const avgValue = h('b', {}), avgTag = h('p', { class: 'wk-tag avg' }, h('span', {}, h('small', {}, '평균'), avgValue));
+  const goalLead = s('path', { class: 'goal' }), avgLead = s('path', { class: 'avg' }), leads = s('svg', { class: 'wk-lead', 'aria-hidden': 'true' }, goalLead, avgLead);
+  const plot = h('div', { class: 'wk-plot', role: 'group', 'aria-label': '요일별 연습 시간' }, goalLine, avgLine, leads, goalTag, avgTag, bars);
+  let goalAt = 0, avgAt = 0; // 그림 높이에 대한 비율
+
+  /** 이름표를 선 높이에 세운다. 높이를 재야 해서 화면에 놓인 뒤에 */
+  function place() {
+    const label = parseFloat(getComputedStyle(cols[0]).gridTemplateRows.split(' ')[1]), tall = bars.clientHeight - label; // 요일 글자 줄을 뺀 막대의 높이
+    if (!(tall > 0)) return;
+    const width = bars.offsetLeft, height = plot.clientHeight + 8; // 선 이름 칸의 너비와, 위로 8px 넉넉한 그림의 높이
+    const make = (tag, at) => ({ y: at * tall, h: tag.firstChild.offsetHeight });
+    const spots = tagSpots(make(goalTag, goalAt), avgTag.hidden ? null : make(avgTag, avgAt), tall + 8);
+    [[goalTag, goalLead, goalAt], [avgTag, avgLead, avgAt]].forEach(([tag, lead, at], i) => {
+      if (spots[i] === undefined) return lead.removeAttribute('d');
+      tag.style.bottom = `${label + spots[i] - tag.offsetHeight / 2}px`;
+      const y = v => height - label - v;
+      lead.setAttribute('d', `M${width - 6} ${y(spots[i])}h2L${width} ${y(at * tall)}`);
+    });
+  }
 
   function draw() {
     days = weekDays(today, view.off);
     const avg = weekAverage(seconds, days, first, today), top = Math.max(goal, ...days.map(d => seconds.get(d) ?? 0)) * 1.12; // 가장 높은 선도 윗줄에 붙지 않게
     if (!days.includes(view.pick)) view.pick = null;
     cols.forEach((col, i) => {
-      const d = days[i], sec = seconds.get(d) ?? 0, later = d > today;
+      const d = days[i], sec = seconds.get(d) ?? 0, later = d > today, done = !later && S.reached(sec, goal);
       col.disabled = later;
       col.setAttribute('aria-pressed', String(d === view.pick));
-      col.setAttribute('aria-label', [fullDate(d), !later && amount(sec, all.get(d)?.bars), sec >= goal && '목표 달성'].filter(Boolean).join(', '));
+      col.setAttribute('aria-label', [d === today && '오늘', fullDate(d), !later && amount(sec, all.get(d)?.bars), done && '목표 달성'].filter(Boolean).join(', '));
       col.classList.toggle('today', d === today);
-      col.classList.toggle('full', sec >= goal);
+      col.classList.toggle('full', done);
       col.classList.toggle('none', !sec);
       col.style.setProperty('--v', sec / top);
     });
-    plot.classList.toggle('picked', view.pick !== null);
-    goalLine.style.setProperty('--v', goal / top);
-    avgLine.style.setProperty('--v', avg / top);
-    avgLine.hidden = avgKey.hidden = !avg;
-    avgKey.textContent = `평균 ${spell(avg)}`;
-    const d = view.pick, sum = days.reduce((n, x) => n + (seconds.get(x) ?? 0), 0), bars = days.reduce((n, x) => n + (all.get(x)?.bars ?? 0), 0);
-    when.textContent = d ? fullDate(d) : view.off === 0 ? '이번 주' : view.off === -1 ? '지난주' : range(days);
-    value.textContent = d ? amount(seconds.get(d), all.get(d)?.bars) : amount(sum, bars);
+    bars.classList.toggle('wk-dim', view.pick !== null);
+    goalAt = goal / top; avgAt = avg / top;
+    goalLine.style.setProperty('--v', goalAt);
+    avgLine.style.setProperty('--v', avgAt);
+    avgLine.hidden = avgTag.hidden = !avg;
+    avgValue.textContent = spell(avg);
+    const d = view.pick, sum = days.reduce((n, x) => n + (seconds.get(x) ?? 0), 0), count = days.reduce((n, x) => n + (all.get(x)?.bars ?? 0), 0);
+    when.textContent = d ? (d === today ? '오늘' : fullDate(d)) : view.off === 0 ? '이번 주' : view.off === -1 ? '지난주' : range(days);
+    value.textContent = d ? amount(seconds.get(d), all.get(d)?.bars) : amount(sum, count);
     go.style.visibility = d && all.has(d) ? '' : 'hidden';
     prev.style.visibility = view.off > oldest ? '' : 'hidden';
     next.style.visibility = view.off < 0 ? '' : 'hidden';
+    place();
   }
   draw();
+  if (globalThis.ResizeObserver) new ResizeObserver(place).observe(plot); // 처음 화면에 놓일 때와 돌렸을 때
 
   const chart = h('div', { class: 'wk',
     onpointerdown: e => { swiped = false; from = [e.clientX, e.clientY]; },
@@ -116,8 +149,7 @@ export function weekChart(app, today, onGoal) {
     },
     onpointercancel: () => { from = null; } },
     h('div', { class: 'wk-head' }, prev, shown, next),
-    plot,
-    h('div', { class: 'wk-keys' }, h('button', { type: 'button', class: 'wk-key goal', 'aria-label': `하루 목표 ${spell(goal)} 바꾸기`, onclick: onGoal }, `목표 ${spell(goal)}`), avgKey));
+    plot);
   // 밀어서 주를 넘긴 손끝이 막대를 누른 것으로 세지 않게
   chart.addEventListener('click', e => { if (swiped) { swiped = false; e.stopPropagation(); } }, true);
   return chart;

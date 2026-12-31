@@ -1,0 +1,47 @@
+/* 전시장 */
+.gallery { position: relative; gap: 0; padding-bottom: 0; --lit: color-mix(in oklab, var(--beat) 14%, white); height: calc(100dvh - var(--tabs) - var(--safe)); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.gallery .hero.top { gap: 0; }
+.gallery-view { position: relative; min-height: 0; margin: 0 -20px; background: #0d0b0a; }
+.gallery-gl { position: absolute; inset: 0; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+.gallery-gl.near { touch-action: none; }
+.gallery-gl canvas { transition: opacity .6s; }
+.gallery-pads { position: absolute; inset: 0; }
+.gallery-pad { position: absolute; inset: 0 auto auto 0; z-index: 1; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: inherit; }
+.gallery-pad:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.gallery-foot { position: relative; margin: 0 -20px; background: var(--surface); color: var(--ink); }
+.gallery-foot.over { box-shadow: inset 0 0 0 2px var(--ink); }
+.gallery-tray { transition: opacity .3s; }
+.gallery-rail { height: 96px; display: flex; align-items: center; gap: 4px; padding: 0 16px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x pinch-zoom; }
+.gallery-rail .gear-tile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gallery-rail .gear-tile { width: max-content; min-width: 84px; max-width: 128px; padding: 4px 8px 2px; }
+.gallery-rail .gear-tile span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.5em; white-space: normal; line-height: 1.25; text-align: center; text-wrap: balance; }
+.gallery-rail p { font-size: .92rem; color: var(--muted); }
+.gallery-rail.none { justify-content: center; gap: 18px; }
+.gallery-index { height: 45px; display: flex; padding: 0 12px; overflow: auto hidden; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.gallery-index button { flex: none; min-width: 44px; padding: 0 9px; border: 0; background: none; color: var(--muted); font-size: .86rem; font-weight: 600; white-space: nowrap; }
+.gallery-plate { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.gallery-plate p { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.gallery-plate small { flex-basis: 100%; color: var(--muted); font-size: .8rem; }
+.gallery-plate b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08rem; }
+.gallery-plate span { font-size: .94rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gallery-plate .btn { flex: none; }
+.gallery.near .gallery-tray { opacity: 0; }
+.gallery.near .gallery-plate { opacity: 1; visibility: visible; }
+.gallery-still { height: 100%; overflow: auto; padding: 24px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px; align-content: start; background: var(--bg); color: var(--ink); }
+.gallery-still figure { margin: 0; display: grid; gap: 8px; justify-items: center; text-align: center; font-size: .86rem; }
+.gallery-still img { width: 100%; height: 110px; object-fit: contain; }
+@media (max-height: 520px) and (orientation: landscape) { /* 옆으로 눕히면 아래 줄이 오른쪽으로 간다 */
+  .gallery { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 116px; }
+  .gallery > .hero { grid-column: 1 / -1; }
+  .gallery-view { margin-right: 0; }
+  .gallery-foot { margin-left: 0; min-height: 0; }
+  .gallery-tray { height: 100%; }
+  .gallery-index { display: none; }
+  .gallery-rail { height: 100%; flex-direction: column; padding: 10px 0; overflow: hidden auto; touch-action: pan-y pinch-zoom; }
+  .gallery-rail .gear-tile { width: 108px; max-width: none; padding: 4px 2px 2px; }
+  .gallery-rail .gear-tile span { -webkit-line-clamp: 3; min-height: 0; }
+  .gallery-rail.none { justify-content: center; }
+  .gallery-plate { flex-direction: column; justify-content: center; padding: 10px; text-align: center; }
+  .gallery-plate p { justify-content: center; }
+  .gallery-plate b { max-width: 100%; white-space: normal; font-size: .98rem; }
+}
