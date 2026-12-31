@@ -1,145 +1,235 @@
-// 메트로놈: 액정, 다이얼, 시작. 나머지는 ⋯ 안에 있다.
-import { h, s, icon, sheet, field, stepper, toggle, choices, line, head as bar } from './dom.js';
+// 메트로놈: 액정, 박을 치는 것(다이얼이나 내 악기), 시작. 시간을 누르면 타이머, 소리 이름을 누르면 악기가 나온다.
+import { h, s, icon, sheet, stepper, toggle, choices, line, calm, head as bar } from './dom.js';
 import { CLICK_LIST } from '../audio.js';
-import { preview, soundName, soundId, mySnares } from '../clicks.js';
+import { preview, warm, soundName, soundId, myClicks, clickGear } from '../clicks.js';
 import { product, shopPhoto } from '../gear.js';
-import { headOf } from '../store.js';
-import { clampBpm, BPM_MIN, BPM_MAX, MAX_BEATS, resizeAccents, tapTempo } from '../sequencer.js';
+import { clampBpm, BPM_MIN, BPM_MAX, MAX_BEATS, resizeAccents, tapTempo, goalOf, timerSize } from '../sequencer.js';
 import { clock } from '../time.js';
 import { lcd, CELLS, cellOf, noteIcon, digits } from './lcd.js';
-import { listPage, stageView, colorView } from './playlist.js';
-import { trainPage } from './train.js';
+import { colorView } from './views.js';
 import { tunerPage } from './tuner.js';
+import { struckStage } from './struck.js';
+import { wheel } from './wheel.js';
 
-const PAGES = { list: ['재생목록', listPage], train: ['연습 모드', trainPage], tuner: ['튜너', tunerPage] };
-const SWINGS = [{ id: 0.5, name: '똑바로' }, { id: 0.58, name: '살짝' }, { id: 2 / 3, name: '셋잇단 스윙' }, { id: 0.75, name: '깊게' }];
-const DEG_PER_BPM = 6;
+const SWINGS = [{ id: 0.5, name: '없음' }, { id: 0.58, name: '약' }, { id: 2 / 3, name: '셋잇단' }, { id: 0.75, name: '강' }];
+const DEG_PER_BPM = 6, PX_PER_BPM = 5;
+const GLYPHS = {
+  tuner: 'M8 3v6.500a4 4 0 0 0 8 0V3M12 13.500V21M4.500 5.500v3M19.500 5.500v3',
+  beep: 'M2.500 12h3V6.500h6v11h6V12h4', pulse: 'M2.500 12L7 6.500l10 11 4.500-5.500',
+  cowbell: 'M9 5.500h6l3.500 12h-13zM5.500 17.500h13M10.500 5.500V3h3v2.500', snare: 'M4 9c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 9v6c0 1.700 3.600 3 8 3s8-1.300 8-3V9M8 11.700v6M16 11.700v6',
+};
+const glyph = (name, size = 26) => s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'icon', 'aria-hidden': 'true' }, s('path', { d: GLYPHS[name] }));
 
+let main = null; // 보던 화면. 멈추거나 정산할 때 새로 만들지 않고 이어서 쓴다
 export function render(app) {
-  const page = app.page?.name, inner = PAGES[page];
-  if (!inner) return mainPage(app);
-  const body = inner[1](app);
-  return h('div', { class: `page metro metro-${page}` }, bar(app, inner[0], body.tools), h('div', { class: 'glass' }, body.screen), body.rest);
+  if (app.page?.name === 'tuner') {
+    const { screen, rest } = tunerPage(app);
+    return h('div', { class: 'page metro metro-tuner' }, bar(app, '튜너'), h('div', { class: 'glass' }, screen), rest);
+  }
+  if (!main?.el.isConnected || main.el.classList.contains('leaving')) main = mainPage(app);
+  main.wake();
+  return main.el;
 }
 
 function mainPage(app) {
   const r = () => app.state.rhythm, { practice } = app;
-  const openBeat = () => beatSheet(app, draw);
-  const screen = lcd(app, { onbeat: openBeat, ontempo: () => tempoSheet(app, draw) });
+  const task = h('button', { class: 'metro-task', onclick: () => { practice.taskId = null; draw(); } }), modes = h('span'), info = h('div', { class: 'metro-info' }, task, modes);
+  const screen = lcd(app, { info, onbeat: () => beatSheet(app, draw) });
 
-  // 드럼 헤드를 돌려서 빠르기를 바꾼다
+  // ── 빠르기 ──
   const head = s('circle', { cx: 150, cy: 150, r: 118, class: 'head' }), mark = s('path', { d: 'M150 34l9 17h-18z', class: 'mark' });
-  const dial = s('svg', { viewBox: '0 0 300 300', class: 'dial', role: 'slider', tabindex: 0, 'aria-label': '빠르기', 'aria-valuemin': BPM_MIN, 'aria-valuemax': BPM_MAX },
+  const slider = { role: 'slider', tabindex: 0, 'aria-label': '빠르기', 'aria-valuemin': BPM_MIN, 'aria-valuemax': BPM_MAX };
+  const dial = s('svg', { viewBox: '0 0 300 300', class: 'dial', ...slider },
     s('circle', { cx: 150, cy: 150, r: 138, class: 'under' }), s('image', { href: 'img/dial.webp', width: 300, height: 300 }), s('circle', { cx: 150, cy: 150, r: 136.5, class: 'hoop' }), head, mark);
+  const mine = h('div', { class: 'metro-mine', ...slider });
   const drawBpm = () => {
     screen.drawBpm();
     mark.setAttribute('transform', `rotate(${r().bpm * DEG_PER_BPM} 150 150)`);
-    dial.setAttribute('aria-valuenow', r().bpm);
+    for (const el of [dial, mine]) el.setAttribute('aria-valuenow', r().bpm);
   };
   const setBpm = n => { if (clampBpm(n) !== r().bpm) { app.setRhythm({ bpm: clampBpm(n) }); drawBpm(); } };
-  let drag = null;
-  const angle = e => {
-    const b = dial.getBoundingClientRect();
-    return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180 / Math.PI;
-  };
-  dial.addEventListener('pointerdown', e => { drag = { at: angle(e), bpm: r().bpm }; dial.setPointerCapture(e.pointerId); });
-  dial.addEventListener('pointermove', e => {
-    if (!drag) return;
-    const a = angle(e);
-    drag.bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, drag.bpm + (((a - drag.at + 540) % 360) - 180) / DEG_PER_BPM));
-    drag.at = a;
-    setBpm(drag.bpm);
-  });
-  for (const type of ['pointerup', 'pointercancel']) dial.addEventListener(type, () => { drag = null; });
-  dial.addEventListener('keydown', e => {
+  const keys = e => {
     const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
     if (d) { e.preventDefault(); setBpm(r().bpm + d); }
-  });
+  };
+  spin(dial, () => r().bpm, setBpm);
+  slide(mine, () => r().bpm, setBpm, () => practice.toggle());
+  slide(screen.tempo, () => r().bpm, setBpm, () => tempoSheet(app, draw));
+  for (const el of [dial, mine]) el.addEventListener('keydown', keys);
+  mine.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); practice.toggle(); } });
 
   let taps = [];
-  const tap = h('button', { class: 'corner tap', 'aria-label': '탭', onpointerdown: e => {
+  const tap = h('button', { class: 'metro-tap', 'aria-label': '탭 템포', onpointerdown: e => {
     taps = [...taps.slice(-9), e.timeStamp];
     const bpm = tapTempo(taps);
     if (bpm) setBpm(bpm);
   } }, 'TAP');
-  const main = h('button', { class: 'btn go', 'aria-label': '시작', onclick: () => practice.toggle() });
+  const step = (d, name, sign) => h('button', { class: `metro-step ${d < 0 ? 'minus' : 'plus'}`, 'aria-label': name, onclick: () => setBpm(r().bpm + d) }, sign);
 
-  // 타이머는 멈춰도 그대로다. 옆의 초기화를 눌러 정산해야 0으로 돌아간다
-  const title = h('span', { class: 'what' }), time = h('b', { class: 'elapsed', role: 'timer', 'aria-label': '쌓인 연습 시간' }), reset = h('button', { class: 'reset', onclick: () => practice.settle() }, '초기화'), notes = h('p', { class: 'sub notes' });
-  const menu = h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: () => moreSheet(app, draw) }, icon('more'));
+  // ── 쌓인 시간과 마디. 멈춰도 그대로 남고, 정산해야 0으로 돌아간다 ──
+  const sec = h('b'), secGoal = h('em'), bars = h('b'), barGoal = h('em');
+  const time = h('button', { class: 'metro-time', 'aria-haspopup': 'dialog', onclick: () => timerSheet(app, draw) }, sec, secGoal, h('i', {}, '·'), bars, barGoal, h('span', {}, '마디'));
+  const settle = h('button', { class: 'metro-settle', onclick: () => practice.settle() }, '연습 완료 - 정산');
+  const go = h('button', { class: 'btn go', onclick: () => practice.toggle() });
+  const slot = h('div', { class: 'metro-slot' }), sound = h('button', { class: 'metro-sound', 'aria-haspopup': 'dialog', onclick: () => soundSheet(app, draw) });
+  const deck = h('div', { class: 'metro-deck', 'data-instant': '' }, slot, settle, step(-1, '1 느리게', '‹'), go, step(1, '1 빠르게', '›'),
+    h('button', { class: 'metro-tune', 'aria-label': '튜너', onclick: () => { practice.stop(); app.go('metro', { name: 'tuner' }); } }, glyph('tuner')), sound, tap);
 
+  let stage = null;
+  function count() {
+    const { timer } = r(), done = timer.by === 'bars' ? practice.totalBars : practice.total;
+    const goal = timer.on && !practice.item ? (practice.running ? practice.goal : goalOf(timerSize(timer), done)) : 0;
+    sec.textContent = clock(practice.total); bars.textContent = practice.totalBars;
+    secGoal.textContent = goal && timer.by === 'time' ? `/ ${clock(goal)}` : '';
+    barGoal.textContent = goal && timer.by === 'bars' ? `/ ${goal}` : '';
+  }
   function tick() {
-    const sec = practice.elapsed, { timer } = r(), on = practice.running;
-    title.textContent = on || practice.taskId || practice.songId ? practice.title : '';
-    time.textContent = clock(practice.total);
-    reset.classList.toggle('off', practice.total < 1); reset.disabled = practice.total < 1;
-    if (timer.on) notes.textContent = noteText(on ? `${clock(Math.max(0, timer.minutes * 60 - sec))} 뒤에 멈춤` : `${timer.minutes}분 뒤에 멈춤`);
-    if (main.dataset.on === String(on)) return;
-    main.dataset.on = String(on);
-    main.setAttribute('aria-label', on ? '멈추기' : '시작');
-    main.replaceChildren(icon(on ? 'stop' : 'play', 46));
-    menu.hidden = on;
+    const on = practice.running, none = practice.total < 1;
+    count();
+    settle.classList.toggle('off', none); settle.disabled = none;
+    if (go.dataset.on === String(on)) return;
+    go.dataset.on = String(on);
+    go.setAttribute('aria-label', on ? '정지' : '시작');
+    go.replaceChildren(icon(on ? 'stop' : 'play', 40));
+    task.disabled = on;
     if (!on) screen.stop();
   }
+  /** 고른 소리가 내 악기면 다이얼 자리에 그 악기가 놓인다. */
+  function place() {
+    const g = clickGear(app.state, r().sound), next = g ? mine : dial;
+    el.dataset.mine = String(Boolean(g));
+    if (g) {
+      if (!stage?.held) stage = struckStage({ onbusy: sec => practice.runner?.ahead(sec) });
+      if (stage.el.parentNode !== mine) mine.replaceChildren(stage.el);
+      stage.show(app.state, g);
+    }
+    if (slot.firstChild === next) return;
+    slot.replaceChildren(next);
+    if (!calm()) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+  }
   function draw() {
-    screen.draw(); drawBpm();
-    notes.textContent = noteText();
-    tick();
-  }
-  function noteText(stop) {
     const c = r();
-    return [stop, c.countIn && `예비박 ${c.countIn}마디`, c.gap.on && `묵음 ${c.gap.play}:${c.gap.mute}`, c.random.on && `무작위 쉼 ${c.random.percent}%`].filter(Boolean).join(' · ');
+    screen.draw(); drawBpm(); place(); tick();
+    sound.replaceChildren(h('span', {}, soundName(app.state, c.sound)), icon('up', 14));
+    task.hidden = !practice.taskId; task.replaceChildren(h('span', {}, practice.task?.title ?? ''), icon('close', 16)); task.setAttribute('aria-label', `${practice.task?.title} 연결 해제`);
+    modes.textContent = [c.countIn && `예비박 ${c.countIn}`, c.gap.on && `묵음 ${c.gap.play}:${c.gap.mute}`, c.random.on && `쉼 ${c.random.percent}%`].filter(Boolean).join('   ');
+    info.hidden = task.hidden && !modes.textContent;
   }
-  draw();
-
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  app.live = { tick, redraw: draw, bpm: drawBpm, beat(ev) {
+  const live = { tick, redraw: draw, bpm: drawBpm, beat(ev) {
     screen.beat(ev);
-    if (ev.sub || ev.poly !== undefined || !ev.audible) return;
+    if (ev.sub || ev.poly !== undefined) return;
+    if (!ev.beat) count();
+    if (!ev.audible) return;
+    if (slot.firstChild === mine) return stage.hit(ev.level);
     head.setAttribute('class', `head hit${ev.level === 3 ? ' strong' : ''}`);
     setTimeout(() => head.setAttribute('class', 'head'), 90);
-    if (!calm.matches) head.animate([{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 130, easing: 'ease-out' });
+    if (!calm()) head.animate([{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 130, easing: 'ease-out' });
   } };
-
-  return h('div', { class: 'page metro metro-main' },
-    h('header', { class: 'hero top' }, h('h1', { class: 'sr' }, '메트로놈'), title, menu),
-    h('div', { class: 'glass' }, screen.el), h('div', { class: 'timer' }, time, reset, notes),
-    h('div', { class: 'wheel' }, dial, main,
-      h('button', { class: 'nudge minus', 'aria-label': '1 느리게', onclick: () => setBpm(r().bpm - 1) }, '‹'),
-      h('button', { class: 'nudge plus', 'aria-label': '1 빠르게', onclick: () => setBpm(r().bpm + 1) }, '›'), tap));
+  const el = h('div', { class: 'page metro metro-main' },
+    h('header', { class: 'hero top' }, h('h1', { class: 'sr' }, '메트로놈'), time, h('button', { class: 'iconbtn', 'aria-label': '더보기', 'aria-haspopup': 'dialog', onclick: () => moreSheet(app, draw) }, icon('more'))),
+    h('div', { class: 'glass' }, screen.el), deck);
+  return { el, wake() { app.live = live; if (stage?.held) stage.revive(); draw(); } };
 }
 
-/** 가끔 쓰는 것들. 지금 켜져 있는 것은 값으로 보인다. */
+/** 원을 그리며 돌리면 빠르기가 따라온다. */
+function spin(el, get, set) {
+  let drag = null;
+  const angle = e => { const b = el.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180 / Math.PI; };
+  el.addEventListener('pointerdown', e => { drag = { at: angle(e), bpm: get() }; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const a = angle(e);
+    drag.bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, drag.bpm + (((a - drag.at + 540) % 360) - 180) / DEG_PER_BPM));
+    drag.at = a;
+    set(drag.bpm);
+  });
+  for (const type of ['pointerup', 'pointercancel']) el.addEventListener(type, () => { drag = null; });
+}
+/** 오른쪽이나 위로 끌면 빨라지고 반대로 끌면 느려진다. 끌지 않고 떼면 누른 것이다. */
+function slide(el, get, set, press) {
+  let drag = null, moved = false;
+  el.addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, bpm: get() }; moved = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const d = e.clientX - drag.x - (e.clientY - drag.y);
+    if (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if (!moved) { moved = true; drag.x = e.clientX; drag.y = e.clientY; return; }
+    drag.bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, drag.bpm + d / PX_PER_BPM)); drag.x = e.clientX; drag.y = e.clientY;
+    set(drag.bpm);
+  });
+  for (const type of ['pointerup', 'pointercancel']) el.addEventListener(type, () => { drag = null; });
+  el.addEventListener('click', () => { if (!moved) press(); moved = false; });
+}
+
+/** 하나만 고르는 칸들 */
+const pick = (label, items, on, run) => { const el = choices(label, items, on, run); el.classList.add('metro-pick'); return el; };
+
+function timerSheet(app, onclose) {
+  const t = () => app.state.rhythm.timer, slot = h('div');
+  const WHEELS = {
+    time: () => wheel('시간', { values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120, 150, 180], value: t().minutes, max: 600, unit: '분' }),
+    bars: () => wheel('마디', { values: [1, 2, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512], value: t().bars, max: 9999, unit: '마디' }),
+  };
+  let by = t().by, on = WHEELS[by]();
+  const show = () => { slot.replaceChildren(on.el); on.show(); };
+  const save = patch => { app.setRhythm({ timer: { ...t(), ...patch } }); app.practice.aim(); };
+  sheet('타이머', close => [
+    pick('타이머 기준', [{ id: 'time', name: '시간' }, { id: 'bars', name: '마디' }], by, id => { by = id; on = WHEELS[by](); show(); }), slot,
+    h('div', { class: 'row' },
+      t().on && h('button', { class: 'btn', onclick: () => { save({ on: false }); close(); } }, '해제'),
+      h('button', { class: 'btn primary', onclick: () => { save({ on: true, by, [by === 'bars' ? 'bars' : 'minutes']: on.value }); close(); } }, '설정')),
+  ], { onclose });
+  show();
+}
+
+/** 악기를 옆으로 넘겨 가며 고른다. 고르면 뒤의 화면이 바로 바뀌고 소리가 난다. */
+function soundSheet(app, onpick) {
+  const { state } = app, c = () => state.rhythm;
+  const choose = (id, b) => {
+    for (const x of row.children) x.setAttribute('aria-pressed', String(x === b));
+    if (app.practice.running) { app.practice.runner.ahead(.4); warm(state, id); }
+    app.setRhythm({ sound: id }); onpick();
+    if (!app.practice.running) preview(state, id, c().volume).catch(() => {});
+  };
+  const card = (id, pic, name, brand) => h('button', { type: 'button', 'aria-pressed': String(clickGear(state, c().sound) || !id.startsWith('gear:') ? c().sound === id : false), onclick: e => choose(id, e.currentTarget) }, h('span', { class: 'metro-pic' }, pic), brand && h('small', {}, brand), h('span', {}, name));
+  const row = h('div', { class: 'metro-sounds', role: 'group', 'aria-label': '소리' }, CLICK_LIST.map(x => card(x.id, glyph(x.id, 44), x.name)),
+    myClicks(state).map(g => { const p = product(g.id); return card(soundId(g), p.made ? glyph(p.kind, 44) : h('img', { src: shopPhoto(p, g.finish), alt: '', loading: 'lazy' }), p.name, p.brand); }));
+  sheet('소리', () => row);
+  row.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+}
+
+/** 가끔 바꾸는 것들. 모두 이 자리에서 바꾼다. */
 function moreSheet(app, onclose) {
-  const c = () => app.state.rhythm, { practice } = app;
-  sheet('더 보기', close => {
-    const leave = page => () => { close(); app.go('metro', { name: page }); }, over = open => () => { close(); open(app, onclose); };
-    return [
-      practice.taskId && h('div', { class: 'lines' }, line('자유 연습으로 바꾸기', '', () => { practice.taskId = null; close(); })),
-      h('div', { class: 'lines' }, line('재생목록', '', leave('list')), line('연습 모드', '', leave('train')), line('튜너', '', leave('tuner'))),
-      h('div', { class: 'lines' },
-        line('소리', soundName(app.state, c().sound), over(soundSheet)),
-        line('정한 시간에 멈추기', c().timer.on ? `${c().timer.minutes}분` : '', over(timerSheet)),
-        line('예비박과 쉼', '', over(toolSheet))),
-      h('div', { class: 'lines' },
-        line('색으로 보기', '', () => { close(); colorView(app); }), line('무대 화면', '', () => { close(); stageView(app); }),
-        toggle('화면 번쩍임', c().flash, flash => app.setRhythm({ flash })),
-        'vibrate' in navigator && toggle('진동', c().vibrate, vibrate => app.setRhythm({ vibrate })))];
-  }, { onclose });
+  const c = () => app.state.rhythm, patch = (key, p) => app.setRhythm({ [key]: { ...c()[key], ...p } });
+  const hear = () => { if (!app.practice.running) preview(app.state, c().sound, c().volume).catch(() => {}); };
+  const range = (label, value, props, show, onchange, heard) => { const out = h('output', {}, show(value)); return h('label', { class: 'metro-range' }, h('span', {}, label), h('input', { type: 'range', ...props, value, oninput: e => { out.textContent = show(Number(e.target.value)); onchange(Number(e.target.value)); }, onchange: heard }), out); };
+  const tool = (key, title, ...body) => {
+    const inner = h('div', { class: 'metro-inner', hidden: !c()[key].on }, body);
+    return [toggle(title, c()[key].on, on => { patch(key, { on }); inner.hidden = !on; }), inner];
+  };
+  const percent = v => `${Math.round(v * 100)}%`;
+  sheet('더보기', close => h('div', { class: 'metro-more' },
+    range('소리 크기', c().volume, { min: .1, max: 1, step: .05 }, percent, volume => app.setRhythm({ volume }), hear),
+    h('div', { class: 'metro-row' }, h('span', {}, '예비박'), pick('예비박', [{ id: 0, name: '없음' }, { id: 1, name: '1마디' }, { id: 2, name: '2마디' }], c().countIn, countIn => app.setRhythm({ countIn }))),
+    tool('gap', '묵음 마디',
+      stepper('소리', c().gap.play, { min: 1, max: 16, unit: '마디', onchange: play => patch('gap', { play }) }),
+      stepper('묵음', c().gap.mute, { min: 1, max: 16, unit: '마디', onchange: mute => patch('gap', { mute }) })),
+    tool('random', '무작위 쉼', range('비율', c().random.percent / 100, { min: .05, max: .9, step: .05 }, percent, v => patch('random', { percent: Math.round(v * 100) }))),
+    line('색으로 보기', '', () => { close(); colorView(app); }),
+    toggle('화면 번쩍임', c().flash, flash => app.setRhythm({ flash })),
+    'vibrate' in navigator && toggle('진동', c().vibrate, vibrate => app.setRhythm({ vibrate }))), { onclose });
 }
 
 function tempoSheet(app, onclose) {
-  const input = h('input', { type: 'number', inputmode: 'numeric', min: BPM_MIN, max: BPM_MAX, value: app.state.rhythm.bpm, 'aria-label': 'BPM' });
-  sheet('빠르기', close => h('form', { onsubmit: e => { e.preventDefault(); if (input.value) app.setRhythm({ bpm: clampBpm(Number(input.value)) }); close(); } },
-    field(`${BPM_MIN}~${BPM_MAX}`, input), h('button', { class: 'btn primary' }, '정하기')), { onclose });
+  const input = h('input', { class: 'metro-typed', inputmode: 'numeric', enterkeyhint: 'done', autocomplete: 'off', maxlength: 3, value: app.state.rhythm.bpm, 'aria-label': 'BPM' });
+  sheet('빠르기', close => h('form', { onsubmit: e => { e.preventDefault(); const n = Number(input.value.replace(/\D/g, '')); if (n) app.setRhythm({ bpm: clampBpm(n) }); close(); } },
+    h('div', { class: 'metro-type' }, input, h('span', { class: 'metro-unit', 'aria-hidden': 'true' }, 'BPM')), h('button', { class: 'btn primary' }, '설정')), { onclose });
   input.select();
 }
 
 function beatSheet(app, onclose) {
   const c = () => app.state.rhythm, set = p => { app.setRhythm(p); draw(); };
-  const screen = lcd(app, { edit: true });
-  screen.el.querySelector('.reads').remove();
-  const sign = h('div', { class: 'lcd small' }), pages = h('div', { class: 'stack' });
+  const screen = lcd(app), sign = h('div', { class: 'lcd small' }), pages = h('div', { class: 'stack' });
   let tab = c().poly.on ? 'poly' : 'cell';
   const nudge = (label, sym, run) => h('button', { type: 'button', class: 'btn', 'aria-label': label, onclick: run }, sym);
   const beats = d => set({ beats: Math.min(MAX_BEATS, Math.max(1, c().beats + d)), accents: resizeAccents(c().accents, Math.min(MAX_BEATS, Math.max(1, c().beats + d))) });
@@ -152,55 +242,16 @@ function beatSheet(app, onclose) {
       [2, 4].includes(c().sub) && h('div', { class: 'field' }, h('span', {}, '스윙'), choices('스윙', SWINGS, c().swing, swing => set({ swing }))),
     ] : [
       toggle('폴리리듬', c().poly.on, on => set({ poly: { ...c().poly, on } })),
-      stepper('겹칠 수', c().poly.beats, { min: 2, max: 12, onchange: n => set({ poly: { on: true, beats: n } }) }),
+      stepper('겹치는 박', c().poly.beats, { min: 2, max: 12, onchange: n => set({ poly: { on: true, beats: n } }) }),
     ]).filter(Boolean));
   }
   draw();
   const before = app.overlay; // 치는 중이면 이 창에서도 박이 보인다
   app.overlay = { beat: screen.beat };
   sheet('박자', () => [
-    h('div', { class: 'signs' }, h('div', { class: 'pair' }, h('small', {}, '박 수'), nudge('한 마디 박 수 줄이기', '−', () => beats(-1)), nudge('한 마디 박 수 늘리기', '+', () => beats(1))), sign,
-      h('div', { class: 'pair' }, h('small', {}, '음표'), nudge('음표 크게', '−', () => den(-1)), nudge('음표 작게', '+', () => den(1)))),
+    h('div', { class: 'signs' }, h('div', { class: 'pair' }, h('small', {}, '박 수'), nudge('박 수 줄이기', '−', () => beats(-1)), nudge('박 수 늘리기', '+', () => beats(1))), sign,
+      h('div', { class: 'pair' }, h('small', {}, '음표'), nudge('큰 음표', '−', () => den(-1)), nudge('작은 음표', '+', () => den(1)))),
     screen.el,
-    choices('나누기 방식', [{ id: 'cell', name: '나누기' }, { id: 'poly', name: '폴리리듬' }], tab, id => { tab = id; draw(); }), pages,
+    pick('나누기 방식', [{ id: 'cell', name: '나누기' }, { id: 'poly', name: '폴리리듬' }], tab, id => { tab = id; draw(); }), pages,
   ], { onclose: () => { app.overlay = before; onclose(); } });
-}
-
-function timerSheet(app, onclose) {
-  const t = () => app.state.rhythm.timer;
-  sheet('정한 시간에 멈추기', () => {
-    const time = stepper('시간', t().minutes, { min: 1, max: 120, unit: '분', onchange: minutes => app.setRhythm({ timer: { ...t(), minutes } }) });
-    time.hidden = !t().on;
-    return [toggle('켜기', t().on, on => { app.setRhythm({ timer: { ...t(), on } }); time.hidden = !on; }), time];
-  }, { onclose });
-}
-
-function soundSheet(app, onclose) {
-  const { state } = app, c = () => app.state.rhythm, box = h('div', { class: 'stack' }), mine = mySnares(state);
-  const pick = sound => { app.setRhythm({ sound }); draw(); if (!app.practice.running) preview(state, sound, c().volume).catch(() => {}); };
-  /** 내 스네어는 지금 끼운 헤드의 소리로 센다 */
-  const row = g => { const p = product(g.id), on = c().sound === soundId(g); return h('button', { class: 'line gearline', 'aria-pressed': String(on), onclick: () => pick(soundId(g)) }, h('img', { src: shopPhoto(p, g.finish), alt: '', class: 'shot' }), h('span', { class: 'what' }, h('small', {}, p.brand), h('span', {}, p.name), h('small', {}, headOf(state, g)?.name ?? '기본 헤드')), on && icon('check', 20)); };
-  const draw = () => box.replaceChildren(...[choices('소리', CLICK_LIST, c().sound, pick), mine.length > 0 && h('h3', {}, '내 스네어'), mine.length > 0 && h('div', { class: 'lines' }, mine.map(row))].filter(Boolean));
-  draw();
-  sheet('소리', () => [box,
-    field('크기', h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: c().volume, oninput: e => app.setRhythm({ volume: Number(e.target.value) }) })),
-  ], { onclose });
-}
-
-function toolSheet(app, onclose) {
-  const c = () => app.state.rhythm;
-  const patch = (key, p) => app.setRhythm({ [key]: { ...c()[key], ...p } });
-  const tool = (key, title, ...controls) => {
-    const body = h('div', { class: 'tool-body' }, controls);
-    body.hidden = !c()[key].on;
-    return h('section', { class: 'tool' }, toggle(title, c()[key].on, on => { patch(key, { on }); body.hidden = !on; }), body);
-  };
-  sheet('예비박과 쉼', () => [
-    stepper('예비박', c().countIn, { min: 0, max: 2, unit: '마디', onchange: countIn => app.setRhythm({ countIn }) }),
-    tool('gap', '묵음 마디',
-      stepper('소리 내기', c().gap.play, { min: 1, max: 16, unit: '마디', onchange: play => patch('gap', { play }) }),
-      stepper('쉬기', c().gap.mute, { min: 1, max: 16, unit: '마디', onchange: mute => patch('gap', { mute }) })),
-    tool('random', '무작위 쉼',
-      stepper('빠지는 비율', c().random.percent, { min: 5, max: 90, step: 5, unit: '%', onchange: percent => patch('random', { percent }) })),
-  ], { onclose });
 }

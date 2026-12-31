@@ -2,6 +2,7 @@
 import { h, s, icon, toast, sheet, ask, field, choices, stepper, toggle, line, head } from './dom.js';
 import { drawScore, longScore } from './score.js';
 import { editor, playScore, playNote, tempo } from './editor.js';
+import { machine } from './machine.js';
 import * as N from '../notate.js';
 import { ITEMS, findItem, scoreOf } from '../course.js';
 import { STAFF, meterOf, PatternSequencer } from '../pattern.js';
@@ -9,7 +10,7 @@ import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 import * as S from '../store.js';
 import { spell } from '../time.js';
 
-const memo = { edit: null, make: { kind: 'set', meter: '4/4' }, bpm: {}, drums: true, arch: false, step: null, ear: null, earSet: { level: 1, kind: 'all' } };
+const memo = { edit: null, box: {}, make: { kind: 'set', meter: '4/4' }, bpm: {}, drums: true, arch: false, step: null, ear: null, earSet: { level: 1, kind: 'all' } };
 const go = (app, name, id) => () => app.go('learn', id === undefined ? { name } : { name, id });
 const save = (app, patch) => { Object.assign(app.state.learn, patch); app.save(); };
 const paperWidth = () => Math.max(330, Math.min(innerWidth, 560) - 64);
@@ -35,23 +36,23 @@ function hub(app) {
 // score: 보기. exact: 소리가 같아도 적은 법까지 같아야 하는 단계에서 할 말. start: 미리 적어 둔 마디. test: 스스로 정하는 단계의 확인
 const hands = model => model.bars.flatMap(b => b.up.map(e => e.hand ?? '')).join('');
 const STEPS = [
-  { id: 'drums', name: '북의 자리', kind: 'set', bpm: 80, bars: [{ up: '4 t s f -', down: '2 - 4 - k' }], say: '줄과 칸이 북을 가리켜. 위가 작은 북, 맨 아래 칸이 킥이야.', task: '스몰 톰, 스네어, 플로어 톰, 킥을 4분음표로 하나씩.' },
-  { id: 'cymbals', name: '심벌의 자리', kind: 'set', bpm: 80, bars: [{ up: '4 c h r -', down: '2 - 4 - p' }], say: '심벌은 머리가 X야. 손으로 치는 것은 위쪽, 발로 밟는 하이햇은 맨 아래.', task: '크래시, 하이햇, 라이드, 발 하이햇을 4분음표로 하나씩.' },
-  { id: 'values', name: '온음표에서 4분음표까지', kind: 'line', bpm: 90, bars: [{ up: '1 s' }, { up: '2 s s' }, { up: '4 s s s s' }], say: '한 마디를 하나, 둘, 넷으로 나눴어. 이름은 나눈 수야.', task: '온음표 하나, 2분음표 둘, 4분음표 넷. 한 마디씩.', exact: '소리는 같아. 온음표, 2분음표, 4분음표로 적어 봐.' },
-  { id: 'tails', name: '8분, 16분, 32분', kind: 'line', bpm: 60, bars: [{ up: '4 s 8 s s 16 s s s s 32 s s s s s s s s' }], say: '꼬리가 하나 늘 때마다 길이가 절반이 돼.', task: '한 박에 하나, 둘, 넷, 여덟.', exact: '소리는 같아. 쉼표 없이 음표로만 적어 봐.' },
-  { id: 'rests', name: '쉼표', kind: 'line', bpm: 80, bars: [{ up: '4 s - 8 s - - s' }], say: '안 치는 동안도 길이를 적어. 쉼표도 음표처럼 4분, 8분이 있어.', task: '1박 치고, 2박 쉬고, 3박은 앞쪽만, 4박은 뒤쪽만.' },
-  { id: 'dots', name: '점', kind: 'line', bpm: 80, bars: [{ up: '4. s 8 s 8. s 16 s 4 s' }], say: '점은 앞 음표 길이의 절반을 더해. 점4분음표는 한 박 반.', task: '점4분과 8분, 점8분과 16분, 끝에 4분음표.', exact: '소리는 같아. 쉼표 대신 점으로 적어 봐.' },
-  { id: 'trips', name: '셋잇단', kind: 'line', bpm: 80, bars: [{ up: '8t s s s 4 s 8t s - s 4 s' }], say: '한 박을 똑같이 셋으로 나누면 위에 3을 적어.', task: '1박은 셋 다, 2박은 4분음표, 3박은 가운데를 쉬고, 4박은 4분음표.' },
-  { id: 'beams', name: '꼬리 묶기', kind: 'line', bpm: 70, bars: [{ up: '8 s 16 s s s s 8 s 16 s 8 s 16 s 4 s' }], say: '꼬리는 박마다 묶어. 묶음 하나가 한 박이라 어디를 세는지 보여.', task: '묶는 건 저절로 돼. 박마다 다른 모양 셋을 적어 봐.' },
-  { id: 'six', name: '8분의 6박자', kind: 'line', meter: '6/8', bpm: 60, bars: [{ up: '8 s s s 4. s' }, { up: '4 s 8 s 16 s s s s s s' }], say: '8분음표 셋이 한 박이야. 그래서 셋씩 묶고, 한 박은 점4분음표.', task: '두 마디를 적어 봐.' },
-  { id: 'fill', name: '마디 채우기', kind: 'line', bpm: 80, bars: [{ up: '4 s 8 s s 8. s 16 - 4 -' }], start: [{ up: '4 s 8 s s 8. s' }], say: '한 마디는 박자표만큼만 들어가. 남으면 쉼표로 채워.', task: '1박과 16분 하나가 남았어. 음표든 쉼표든 딱 맞게 채워.', test: (x, m) => (N.isFull(x.bars[0], m) ? null : '아직 비어 있어.') },
-  { id: 'voices', name: '손과 발', kind: 'set', bpm: 80, bars: [{ up: '8 h h hs h h h hs h', down: '4 k - k -' }], say: '손은 기둥을 위로, 발은 아래로. 두 줄이 따로 한 마디를 채워.', task: '하이햇은 8분음표, 스네어는 2박과 4박, 킥은 1박과 3박.' },
-  { id: 'loud', name: '악센트와 고스트', kind: 'line', bpm: 80, bars: [{ up: '16 >s sg sg sg >s sg sg sg 8 >s sg 4 >s' }], say: '> 는 세게, 괄호는 들릴 듯 말 듯 작게.', task: '박마다 첫 음은 악센트, 나머지는 고스트.' },
-  { id: 'hats', name: '하이햇 열기', kind: 'set', bpm: 90, bars: [{ up: '8 h h hs ho h h hs ho', down: '4 k - k -' }], say: '위의 작은 ○는 연 하이햇. 다음 하이햇에서 닫혀.', task: '2박 반과 4박 반에서 열어.' },
-  { id: 'grace', name: '플램과 드래그', kind: 'line', bpm: 70, bars: [{ up: "4 's s ''s s" }], say: '작은 음표는 본소리 바로 앞에 붙어. 하나면 플램, 둘이면 드래그. 박자는 차지하지 않아.', task: '1박은 플램, 3박은 드래그.' },
-  { id: 'rolls', name: '롤과 버즈', kind: 'line', bpm: 60, bars: [{ up: '4 ~s s zs s' }], say: '기둥의 빗금은 두 번씩 굴리기, z는 비벼서 "즈".', task: '1박은 롤, 3박은 버즈.' },
-  { id: 'hands', name: '손순서', kind: 'line', bpm: 70, bars: [{ up: '16 sR sL sR sR sL sR sL sL 4 sR sL' }], say: 'R은 오른손, L은 왼손. 음표 밑에 적어.', task: '오왼오오 왼오왼왼, 그다음 4분음표로 오, 왼.', test: x => (hands(x).startsWith('RLRRLRLLRL') ? null : '손순서가 보기와 달라.') },
-  { id: 'again', name: '도돌이표', kind: 'line', bpm: 90, bars: [{ up: '4 s s 8 s s 4 s' }, { up: '4 s s 2 s', shut: true }], say: '점 두 개를 만나면 처음으로 돌아가 한 번 더 쳐.', task: '두 마디를 적고, 둘째 마디에서 마디 → 여기까지 도돌이.', test: x => (x.bars[1].shut ? null : '둘째 마디 끝에 도돌이표가 없어.') },
+  { id: 'drums', name: '북의 자리', kind: 'set', bpm: 80, bars: [{ up: '4 t s f -', down: '2 - 4 - k' }], say: '줄과 칸이 곧 북. 위는 작은 북, 맨 아래 칸은 킥', task: '스몰 톰, 스네어, 플로어 톰, 킥을 4분음표로 하나씩' },
+  { id: 'cymbals', name: '심벌의 자리', kind: 'set', bpm: 80, bars: [{ up: '4 c h r -', down: '2 - 4 - p' }], say: '심벌의 머리는 X. 손으로 치는 것은 위쪽, 발로 밟는 하이햇은 맨 아래', task: '크래시, 하이햇, 라이드, 발 하이햇을 4분음표로 하나씩' },
+  { id: 'values', name: '온음표에서 4분음표까지', kind: 'line', bpm: 90, bars: [{ up: '1 s' }, { up: '2 s s' }, { up: '4 s s s s' }], say: '한 마디를 하나, 둘, 넷으로 나눈 음표. 이름은 나눈 수', task: '온음표 하나, 2분음표 둘, 4분음표 넷. 한 마디씩', exact: '소리는 일치. 온음표, 2분음표, 4분음표 표기 필요' },
+  { id: 'tails', name: '8분, 16분, 32분', kind: 'line', bpm: 60, bars: [{ up: '4 s 8 s s 16 s s s s 32 s s s s s s s s' }], say: '꼬리 하나마다 길이는 절반', task: '한 박에 하나, 둘, 넷, 여덟', exact: '소리는 일치. 쉼표 없이 음표로만 표기 필요' },
+  { id: 'rests', name: '쉼표', kind: 'line', bpm: 80, bars: [{ up: '4 s - 8 s - - s' }], say: '안 치는 동안의 길이도 표기. 쉼표도 음표처럼 4분, 8분', task: '1박 치기, 2박 쉬기, 3박은 앞쪽만, 4박은 뒤쪽만' },
+  { id: 'dots', name: '점', kind: 'line', bpm: 80, bars: [{ up: '4. s 8 s 8. s 16 s 4 s' }], say: '점은 앞 음표 길이의 절반 추가. 점4분음표는 한 박 반', task: '점4분과 8분, 점8분과 16분, 끝에 4분음표', exact: '소리는 일치. 쉼표 대신 점 표기 필요' },
+  { id: 'trips', name: '셋잇단', kind: 'line', bpm: 80, bars: [{ up: '8t s s s 4 s 8t s - s 4 s' }], say: '한 박을 똑같이 셋으로 나눈 음표. 위에 3 표기', task: '1박은 셋 다, 2박은 4분음표, 3박은 가운데 쉼, 4박은 4분음표' },
+  { id: 'beams', name: '꼬리 묶기', kind: 'line', bpm: 70, bars: [{ up: '8 s 16 s s s s 8 s 16 s 8 s 16 s 4 s' }], say: '꼬리는 박마다 묶음. 묶음 하나가 한 박이라 한눈에 보이는 박 위치', task: '묶기는 자동. 박마다 다른 모양 셋 적기' },
+  { id: 'six', name: '8분의 6박자', kind: 'line', meter: '6/8', bpm: 60, bars: [{ up: '8 s s s 4. s' }, { up: '4 s 8 s 16 s s s s s s' }], say: '8분음표 셋이 한 박. 셋씩 묶음, 한 박은 점4분음표', task: '두 마디 적기' },
+  { id: 'fill', name: '마디 채우기', kind: 'line', bpm: 80, bars: [{ up: '4 s 8 s s 8. s 16 - 4 -' }], start: [{ up: '4 s 8 s s 8. s' }], say: '한 마디는 박자표만큼. 남는 자리는 쉼표', task: '남은 길이는 1박과 16분 하나. 음표든 쉼표든 딱 맞게 채우기', test: (x, m) => (N.isFull(x.bars[0], m) ? null : '빈자리 있음') },
+  { id: 'voices', name: '손과 발', kind: 'set', bpm: 80, bars: [{ up: '8 h h hs h h h hs h', down: '4 k - k -' }], say: '손은 기둥을 위로, 발은 아래로. 두 줄이 각각 한 마디', task: '하이햇은 8분음표, 스네어는 2박과 4박, 킥은 1박과 3박' },
+  { id: 'loud', name: '악센트와 고스트', kind: 'line', bpm: 80, bars: [{ up: '16 >s sg sg sg >s sg sg sg 8 >s sg 4 >s' }], say: '> 는 세게, 괄호는 들릴 듯 말 듯 작은 소리', task: '박마다 첫 음은 악센트, 나머지는 고스트' },
+  { id: 'hats', name: '하이햇 열기', kind: 'set', bpm: 90, bars: [{ up: '8 h h hs ho h h hs ho', down: '4 k - k -' }], say: '위의 작은 ○는 연 하이햇. 다음 하이햇에서 닫힘', task: '2박 반과 4박 반에서 열기' },
+  { id: 'grace', name: '플램과 드래그', kind: 'line', bpm: 70, bars: [{ up: "4 's s ''s s" }], say: '작은 음표는 본소리 바로 앞. 하나면 플램, 둘이면 드래그. 박자는 차지하지 않음', task: '1박은 플램, 3박은 드래그' },
+  { id: 'rolls', name: '롤과 버즈', kind: 'line', bpm: 60, bars: [{ up: '4 ~s s zs s' }], say: '기둥의 빗금은 두 번씩 굴리기, z는 비벼서 "즈"', task: '1박은 롤, 3박은 버즈' },
+  { id: 'hands', name: '손순서', kind: 'line', bpm: 70, bars: [{ up: '16 sR sL sR sR sL sR sL sL 4 sR sL' }], say: 'R은 오른손, L은 왼손. 음표 밑에 표기', task: '오왼오오 왼오왼왼, 그다음 4분음표로 오, 왼', test: x => (hands(x).startsWith('RLRRLRLLRL') ? null : '손순서 불일치') },
+  { id: 'again', name: '도돌이표', kind: 'line', bpm: 90, bars: [{ up: '4 s s 8 s s 4 s' }, { up: '4 s s 2 s', shut: true }], say: '점 두 개를 만나면 처음부터 한 번 더', task: '두 마디를 적고, 둘째 마디에서 마디 → 여기까지 도돌이', test: x => (x.bars[1].shut ? null : '둘째 마디 끝 도돌이표 없음') },
 ];
 const modelOf = x => N.unpack({ kind: x.kind, meter: x.meter ?? '4/4', bars: x.bars });
 
@@ -91,7 +92,7 @@ function stepPage(app, id) {
   const ok = !me.result.rows.length;
   return resultPage(app, { title: x.name, keep: me.keep, result: me.result, want: score, order, bpm: x.bpm, big: !me.result.plain,
     fix: ok ? null : () => { me.mode = 'write'; app.render(); }, next: ok && next && (() => { memo.step = null; app.go('learn', { name: 'write-step', id: next.id }); }),
-    foot: ok ? h('p', { class: 'compose-say' }, me.result.plain ? '딱 찼어.' : '보기와 똑같아.') : line('보기 다시 보기', '', () => { me.mode = 'show'; app.render(); scrollTo(0, 0); }) });
+    foot: ok ? h('p', { class: 'compose-say' }, me.result.plain ? '마디 채움 완료' : '보기와 일치') : line('보기 다시 보기', '', () => { me.mode = 'show'; app.render(); scrollTo(0, 0); }) });
 }
 
 // ── 적는 화면과 견준 화면 ─────────────────────────────
@@ -207,14 +208,14 @@ export function scorePage(app, x) {
   const { practice } = app, id = `score:${x.id}`, model = N.unpack(x), score = shown(model), order = N.playOrder(model), song = N.sequence(score, order), best = app.state.learn.items[id]?.best;
   memo.bpm[x.id] ??= x.bpm;
   const paper = sheetOf(score, `${x.name} 악보`), mine = () => practice.running && practice.item?.id === id, bpm = () => (mine() ? practice.runner.sequencer.bpm : memo.bpm[x.id]);
-  const four = h('b', { class: 'compose-four', 'aria-hidden': 'true' }), start = h('button', { class: 'btn go', onclick: () => (mine() ? practice.stop() : run()) });
-  const hear = h('button', { class: 'btn', onclick: () => (app.player ? app.stopPlayer() : playScore(app, song, { bpm: bpm(), onnote: note, onend: draw }).then(draw)) });
+  const box = machine(app, song, memo.box, { edit: false, source: () => (mine() ? practice.runner : app.player?.runner) }), start = h('button', { class: 'btn go', onclick: () => (mine() ? practice.stop() : run()) });
+  const hear = h('button', { class: 'btn', onclick: () => (app.player ? app.stopPlayer() : playScore(app, song, { bpm: bpm(), through: box.through, onnote: note, onend: draw }).then(draw)) });
   const speed = tempo(bpm, v => { memo.bpm[x.id] = v; (mine() ? practice : app.player)?.runner.sequencer.setBpm(v); });
   let beats = 0;
   function note(ev) {
-    if (ev.kind === 'hit') return paper.mark(ev.note);
+    if (ev.kind === 'hit') { box.light(ev); return paper.mark(ev.note, box.away()); }
     beats = ev.strong ? 1 : beats + 1;
-    four.textContent = ev.counting ? beats : '';
+    box.count(ev.counting ? beats : '');
     speed.querySelector('b').textContent = ev.bpm;
   }
   function draw() {
@@ -222,24 +223,26 @@ export function scorePage(app, x) {
     start.replaceChildren(icon(mine() ? 'stop' : 'play', 24), mine() ? '멈추기' : '시작');
     hear.replaceChildren(app.player ? '그만' : '듣기');
     hear.hidden = mine();
-    if (!mine() && !app.player) { paper.clear(); four.textContent = ''; }
+    box.draw();
+    if (!mine() && !app.player) { paper.clear(); box.count(''); }
   }
   function run() {
     if (practice.running) practice.stop();
     let seq = null;
     const from = memo.bpm[x.id], arch = memo.arch ? { top: from + 20, step: 5, every: Math.max(1, Math.round(4 / order.length)) } : null;
     // 목표가 없는 악보라 목표 상금은 없다(goal: Infinity). 연습 시간은 똑같이 센다
-    practice.start({ item: { id, title: x.name, taskId: null, goal: Infinity, bpm: () => seq?.peak ?? from, sequencer: t => (seq = new PatternSequencer(song, { bpm: from, arch }, t)), play: playNote(app, () => memo.drums) } }).then(draw);
+    practice.start({ item: { id, title: x.name, taskId: null, goal: Infinity, bpm: () => seq?.peak ?? from, sequencer: t => (seq = new PatternSequencer(song, { bpm: from, arch }, t)), play: box.through(playNote(app, () => memo.drums)) } }).then(draw);
   }
   app.live = { tick: draw, note };
+  app.leave = () => { memo.box = {}; };
   const more = () => sheet(x.name, close => [
-    h('div', { class: 'lines' }, toggle('드럼 소리 내기', memo.drums, on => { memo.drums = on; }), toggle('느리게 → 빠르게 → 느리게', memo.arch, on => { memo.arch = on; if (mine()) toast('다음에 시작할 때부터 바뀌어.'); })),
+    h('div', { class: 'lines' }, toggle('드럼 소리 내기', memo.drums, on => { memo.drums = on; }), toggle('느리게 → 빠르게 → 느리게', memo.arch, on => { memo.arch = on; if (mine()) toast('다음 시작부터 적용'); })),
     best && h('p', { class: 'sub' }, `최고 ${best} BPM`), S.itemSeconds(app.state, id) > 0 && h('p', { class: 'sub' }, `연습한 시간 ${spell(S.itemSeconds(app.state, id))}`),
-    h('button', { class: 'btn danger', onclick: () => { close(); ask(x.name, '이 악보를 지울까? 연습한 기록은 남아.', '지우기', () => { if (mine()) practice.stop(); S.dropScore(app.state, x.id); app.save(); app.back(); }); } }, '악보 지우기')]);
+    h('button', { class: 'btn danger', onclick: () => { close(); ask(x.name, '악보 삭제. 연습 기록은 유지', '지우기', () => { if (mine()) practice.stop(); S.dropScore(app.state, x.id); app.save(); app.back(); }); } }, '악보 지우기')]);
   draw();
   const best_ = practice.keepLine(id);
-  return h('div', { class: 'page compose' }, head(app, x.name, h('button', { class: 'iconbtn', 'aria-label': '고치기', onclick: () => { if (mine()) practice.stop(); memo.edit = null; delete memo.bpm[x.id]; app.go('learn', { name: 'write-edit', id: x.id }); } }, icon('pen')), h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: more }, icon('more'))),
-    h('div', { class: 'compose-sheet' }, paper.el, four), best_,
+  return h('div', { class: 'page compose learn-item' }, head(app, x.name, h('button', { class: 'iconbtn', 'aria-label': '고치기', onclick: () => { if (mine()) practice.stop(); memo.edit = null; delete memo.bpm[x.id]; app.go('learn', { name: 'write-edit', id: x.id }); } }, icon('pen')), h('button', { class: 'iconbtn', 'aria-label': '더 보기', onclick: more }, icon('more'))),
+    box.el, h('div', { class: 'machine-read' }, paper.el, best_),
     h('div', { class: 'playbar' }, speed, hear, start));
 }
 

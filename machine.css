@@ -1,0 +1,75 @@
+/* 연습 하나: 내용이 짧아도 시작 단추는 늘 같은 자리에 */
+.learn-item { display: flex; flex-direction: column; gap: 16px; min-height: 100dvh; padding-bottom: calc(var(--tabs) + var(--safe) + 8px); }
+.learn-item > .playbar { margin-top: auto; }
+.machine-read { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+/* 드럼머신: 상자 없이 화면 너비 그대로. 칸의 높이가 세기다. */
+.machine { --lane: 46px; --beats: 20px; margin: -16px -20px 0; background: var(--surface); border-image: conic-gradient(var(--surface) 0 0) fill 0 / 0 / 0 100vw; }
+.machine:has(.machine-pic:nth-child(6)) { --lane: 44px; }
+.machine-body { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); padding: 8px 10px 6px 6px; }
+.machine-kit { display: grid; align-content: start; padding-top: var(--beats); }
+.machine-pic { position: relative; display: grid; place-items: center; height: var(--lane); padding: 0; border: 0; background: none; color: var(--muted); }
+.machine-pic img { position: relative; width: 46px; height: 42px; object-fit: contain; pointer-events: none; }
+.machine-pic .icon { position: relative; width: 32px; height: 32px; stroke-width: 1.05; }
+.machine-pic > i { position: absolute; inset: -3px 0; opacity: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--gold) 80%, transparent), transparent); }
+.machine-pic::after { content: ""; position: absolute; left: 0; width: 2px; height: 22px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity .2s; }
+.machine-pic.on::after { opacity: 1; }
+.machine-pic :is(img, .icon) { transition: opacity .2s; }
+.machine-pic.off :is(img, .icon) { opacity: .28; }
+
+.machine-view { overflow: hidden; } /* 지나가는 줄은 제 너비만큼 옮겨 다닌다 */
+.machine-row { position: relative; }
+.machine-beats { display: flex; height: var(--beats); font: 500 .72rem/1 var(--figure); color: var(--muted); font-variant-numeric: tabular-nums; }
+.machine-beats span { flex: 1 1 0; min-width: 0; padding: 3px 0 0 3px; }
+.machine-lane { display: flex; height: var(--lane); transition: opacity .2s; }
+.machine-lane.off { opacity: .28; }
+.machine-cell { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; color: var(--on-accent); }
+.machine-cell::before { content: ""; position: absolute; inset: 3px 1.5px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.machine-cell:focus-visible { outline-offset: -3px; z-index: 1; }
+.machine-cell.head::before { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.machine-hit { --low: 0px; position: absolute; inset: auto 1.5px 3px; height: calc(var(--low) + (100% - 6px - var(--low)) * var(--f)); min-height: 5px; display: grid; justify-items: center; align-items: end; border: 0 solid var(--accent); border-radius: 4px; background-color: var(--accent); opacity: calc(.66 + .34 * var(--f)); pointer-events: none; font-style: normal; }
+.machine-hit.hand { --low: 15px; opacity: 1; } /* 글자가 또렷하게 */
+.machine-hit b { font: 600 .72rem/1 var(--figure); padding-bottom: 3px; }
+/* 열린 하이햇은 닫힐 때까지 이어지고, 앞꾸밈음은 왼쪽의 가는 줄이다 */
+.machine-hit:is(.open, .half)::after { content: ""; position: absolute; z-index: 1; left: 0; bottom: 0; height: 100%; width: calc(var(--tail, 1) * (100% + 3px) - 3px); border-radius: 3px; background: var(--accent); opacity: .3; }
+.machine-hit.half::after { height: 45%; }
+.machine-hit.grace { left: 7px; }
+.machine-hit.grace::before { content: ""; position: absolute; left: -5px; bottom: 0; width: 3px; height: 40%; border-radius: 2px; background: var(--accent); }
+.machine-hit.cross { border-width: 1.5px; background-color: transparent; }
+.machine-hit.bell { border-radius: 40% 40% 3px 3px / 12px 12px 3px 3px; }
+.machine-hit.rimshot { box-shadow: inset 0 3px var(--accent), inset 0 5px var(--surface); }
+.machine-hit.buzz { background-image: repeating-linear-gradient(transparent 0 2px, var(--surface) 2px 3.5px); }
+.machine-now { position: absolute; inset: 14px 0 0; border-left: 2px solid var(--ink); margin-left: -1px; pointer-events: none; }
+
+/* 악기가 하나면 칸이 크다 */
+.solo { --lane: 66px; }
+.solo .machine-kit { align-content: center; padding-top: 0; }
+.solo .machine-pic { height: 60px; }
+.solo .machine-page { display: grid; gap: 6px; }
+.solo .machine-hit b { font-size: .95rem; padding-bottom: 7px; }
+.solo .machine-hit.hand { --low: 25px; }
+.solo .machine-hit.hand:not(.accent) { background-color: color-mix(in srgb, var(--accent) 26%, var(--surface)); color: var(--ink); }
+.solo .machine-row:nth-child(n + 3):last-child, .solo .machine-row:has(~ .machine-row:nth-child(n + 3)) { --lane: 54px; }
+
+.machine-bars { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 10px 0 58px; margin-bottom: -8px; }
+.machine-bars::-webkit-scrollbar { display: none; }
+.machine-bars button { flex: 1 0 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: 500 .88rem/1 var(--figure); font-variant-numeric: tabular-nums; }
+.machine-bars [aria-current='true'] { color: var(--ink); font-weight: 700; background: linear-gradient(var(--accent) 0 0) 50% calc(100% - 7px) / 18px 2px no-repeat; }
+
+.machine-foot { display: flex; align-items: center; gap: 4px; min-height: 46px; margin: 0 20px; border-top: 1px solid var(--line); font-size: .86rem; }
+.machine-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.machine-foot button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--accent); font-weight: 500; }
+.machine-foot button:last-child { margin-right: -10px; }
+.machine-foot [aria-pressed='true'] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+/* 예비 박 */
+.machine-count { position: absolute; inset: 0; display: grid; place-items: center; font: 300 6.4rem/1 var(--figure); color: var(--ink); pointer-events: none; z-index: 2; }
+.machine-view, .machine-kit { transition: opacity .2s; }
+.counting :is(.machine-view, .machine-kit) { opacity: .22; }
+
+/* 눕히면 왼쪽에 드럼머신, 오른쪽에 악보 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .learn-item:has(.machine) { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px 20px; }
+  .learn-item > .machine { margin-right: 0; align-self: start; border-image: none; border-radius: 0 0 var(--r) 0; }
+  .learn-item:has(.machine) > :is(.hero, .playbar) { grid-column: 1 / -1; }
+}

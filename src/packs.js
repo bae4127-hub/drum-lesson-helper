@@ -133,6 +133,11 @@ const sleeve = p => { const [bg, ink, hot] = SLEEVE[p.brand] ?? ['#eee', '#111',
 
 // ── 어떤 상자에 담겨 오는가 ───────────────────────────
 const IN = .0254, CYMBAL = ['hihat', 'crash', 'ride', 'splash', 'china'];
+/** 브랜드의 상자들을 모두 담는 택배 상자. 크기는 미터. tall은 안에 쌓이는 높이 */
+export function cartonOf(packs) {
+  const pad = .045, tall = max(...packs.map(p => p.h), min(.85, packs.reduce((n, p) => n + p.h + .002, 0)));
+  return { w: max(.24, ...packs.map(p => p.w)) + pad, d: max(.2, ...packs.map(p => p.d)) + pad, h: tall + .1, tall };
+}
 /** 주문한 것을 브랜드의 상자로 나눈다. 같은 브랜드의 심벌은 한 상자에 모여 온다. 크기는 미터. 작은 상자가 먼저 */
 export function packsOf(items) {
   const out = [], sets = new Map();

@@ -360,7 +360,6 @@ export function spanText(ticks, m) {
   if (!n) return name;
   return left === 420 && pulse === Q ? `${n}박 반` : `${n}박과 ${name}`;
 }
-const tail = (word, a, b) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return word + (c >= 0 && c % 28 ? a : b); };
 
 // ── 채점 ──────────────────────────────────────────────
 const TAGS = { accent: '악센트', ghost: '고스트', open: '오픈', half: '하프 오픈', flam: '플램', drag: '드래그', buzz: '버즈', cross: '크로스 스틱', rimshot: '림샷', bell: '벨' };
@@ -416,11 +415,11 @@ export function grade(want, got) {
 export function report(result, m) {
   const rows = [], bar = at => Math.floor(at / m.bar), where = at => `${bar(at) + 1}마디 ${placeText(at % m.bar, m)}`;
   const text = {
-    miss: x => `${tail(NAMES[x.part], '이', '가')} 빠졌어`, extra: x => `${tail(NAMES[x.part], '이', '가')} 더 있어`,
-    moved: x => `${tail(NAMES[x.part], '을', '를')} ${spanOf(x)} ${x.at > x.to ? '늦게' : '일찍'} 적었어`, swapped: x => `${tail(NAMES[x.toPart], '을', '를')} ${tail(NAMES[x.part], '으로', '로')} 적었어`,
+    miss: x => `${NAMES[x.part]} 빠짐`, extra: x => `${NAMES[x.part]} 더 있음`,
+    moved: x => `${NAMES[x.part]} ${spanOf(x)} ${x.at > x.to ? '늦음' : '빠름'}`, swapped: x => `${NAMES[x.toPart]} 자리에 ${NAMES[x.part]}`,
   };
   const spanOf = x => { const d = Math.abs(x.at - x.to); return d % 105 ? '조금' : spanText(d, m); };
-  const many = { miss: '빠졌어', extra: '더 있어' };
+  const many = { miss: '빠짐', extra: '더 있음' };
   const groups = new Map();
   for (const x of result.hits) {
     if (x.kind === 'right') continue;
@@ -428,14 +427,14 @@ export function report(result, m) {
     groups.set(key, [...(groups.get(key) ?? []), { ...x, spot: at }]);
   }
   for (const list of groups.values()) {
-    if (list.length > 2) rows.push({ bar: bar(list[0].spot), at: list[0].spot, text: `${bar(list[0].spot) + 1}마디: ${NAMES[list[0].part]} ${list.length}번이 ${many[list[0].kind]}` });
+    if (list.length > 2) rows.push({ bar: bar(list[0].spot), at: list[0].spot, text: `${bar(list[0].spot) + 1}마디: ${NAMES[list[0].part]} ${list.length}번 ${many[list[0].kind]}` });
     else for (const x of list) rows.push({ bar: bar(x.spot), at: x.spot, text: `${where(x.spot)}: ${text[x.kind](x)}` });
   }
   const small = new Map();
   for (const x of result.marks) { const key = `${bar(x.at)}:${x.tag}:${x.kind}`; small.set(key, [...(small.get(key) ?? []), x]); }
   for (const list of small.values()) {
-    const [x] = list, name = tail(TAGS[x.tag], '이', '가'), verb = x.kind === 'miss' ? '빠졌어' : '더 있어';
-    if (list.length > 2) rows.push({ bar: bar(x.at), at: x.at, small: true, text: `${bar(x.at) + 1}마디: ${TAGS[x.tag]} ${list.length}개가 ${verb}` });
+    const [x] = list, name = TAGS[x.tag], verb = x.kind === 'miss' ? '빠짐' : '더 있음';
+    if (list.length > 2) rows.push({ bar: bar(x.at), at: x.at, small: true, text: `${bar(x.at) + 1}마디: ${TAGS[x.tag]} ${list.length}개 ${verb}` });
     else for (const y of list) rows.push({ bar: bar(y.at), at: y.at, small: true, text: `${where(y.at)}: ${NAMES[y.part]} ${name} ${verb}` });
   }
   return rows.sort((x, y) => x.at - y.at);

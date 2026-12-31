@@ -8,21 +8,21 @@ import { unlock, now, stroke, Runner } from '../audio.js';
 import { beat } from '../clicks.js';
 import { BPM_MIN, BPM_MAX } from '../sequencer.js';
 
-export const noSound = () => toast('소리를 켜지 못했어. 인터넷을 확인하고 다시 눌러 줘.');
+export const noSound = () => toast('소리 켜기 실패. 인터넷 확인 필요');
 /** 악보의 음과 박자 소리를 낸다. */
 export const playNote = (app, drums = () => true) => (ev, out) => {
   if (ev.kind === 'hit') return drums() && stroke({ ...ev, tone: soundOf(app.state, ev.part) }, ev.time, out);
   const { sound, volume } = app.state.rhythm;
-  beat(app.state, out, ev.counting || sound === 'voice' ? 'stick' : sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
+  beat(app.state, out, sound, ev.time, ev.strong ? 3 : 2, volume * (drums() && !ev.counting ? 0.45 : 0.9));
 };
 /** 기록하지 않고 들려준다. 끝나거나 멈추면 onend(끝까지 쳤는지)를 부른다. */
-export async function playScore(app, score, { bpm, loops = 1, countIn = true, onnote, onend }) {
-  if (app.practice.running) { toast('연습을 먼저 멈춰 줘.'); return null; }
+export async function playScore(app, score, { bpm, loops = 1, countIn = true, through = play => play, onnote, onend }) {
+  if (app.practice.running) { toast('연습 진행 중'); return null; }
   app.stopPlayer();
   try { await unlock(); } catch { noSound(); return null; }
   let over = false;
   const end = done => { if (over) return; over = true; if (app.player === me) app.player = null; me.runner.stop(); onend?.(done); };
-  const me = { stop: () => end(false), runner: new Runner(new PatternSequencer(score, { bpm, loops, countIn }, now() + 0.1), { play: playNote(app), onEvent: ev => onnote?.(ev), onEnd: () => end(true) }) };
+  const me = { stop: () => end(false), runner: new Runner(new PatternSequencer(score, { bpm, loops, countIn }, now() + 0.1), { play: through(playNote(app)), onEvent: ev => onnote?.(ev), onEnd: () => end(true) }) };
   app.player = me;
   return me;
 }
@@ -77,10 +77,10 @@ export function editor(app, keep, { fixed = false, mine = '', bpm, setBpm, oncha
   }
   const after = (bar, end) => (end < m.bar ? { bar, at: end } : fixed && bar === count() - 1 ? { bar, at: m.bar } : { bar: bar + 1, at: 0 });
   const refuse = (r, again) => {
-    if (r.bad) return toast('셋잇단은 박이 시작하는 자리에서 시작해.');
-    if (!r.over) return toast('이 마디는 다 찼어.');
+    if (r.bad) return toast('셋잇단은 박의 첫 자리에서만 가능');
+    if (!r.over) return toast('마디 가득 참');
     const v = N.longest(r.over, r.tup);
-    toast(`${r.tup ? '묶음' : '마디'}에 ${r.tup ? '셋잇단 하나' : N.spanText(r.over, m)}만 남았어.`, { label: `${N.valueName(v)}로`, run: () => again(v) });
+    toast(`${r.tup ? '묶음' : '마디'}의 남은 자리: ${r.tup ? '셋잇단 하나' : N.spanText(r.over, m)}`, { label: `${N.valueName(v)}로`, run: () => again(v) });
   };
   function put(what, at = keep.cur, v = keep.v) {
     const r = N.put(S0(), at, what, v);
@@ -278,7 +278,7 @@ export function editor(app, keep, { fixed = false, mine = '', bpm, setBpm, oncha
     if (marks) {
       const ev = evOf(current());
       const sign = (id, name, on) => h('button', { class: 'compose-pad', 'aria-pressed': String(on), onclick: () => mark(id) }, name);
-      signs.replaceChildren(...(ev ? [...Object.keys(N.MARKS).filter(id => N.canMark(ev, id)).map(id => sign(id, N.MARKS[id].name, N.hasMark(ev, id))), ...['R', 'L'].map(x => sign(x, x === 'R' ? 'R 오른손' : 'L 왼손', ev.hand === x))] : [h('p', { class: 'sub' }, '음을 먼저 골라 줘.')]));
+      signs.replaceChildren(...(ev ? [...Object.keys(N.MARKS).filter(id => N.canMark(ev, id)).map(id => sign(id, N.MARKS[id].name, N.hasMark(ev, id))), ...['R', 'L'].map(x => sign(x, x === 'R' ? 'R 오른손' : 'L 왼손', ev.hand === x))] : [h('p', { class: 'sub' }, '선택한 음 없음')]));
     }
     dock.replaceChildren(marks ? signs : pads, valueRow, tools);
     undoKey.disabled = !keep.past.length; redoKey.disabled = !keep.next.length;
@@ -303,7 +303,7 @@ export function editor(app, keep, { fixed = false, mine = '', bpm, setBpm, oncha
 
   // ── 들어 보기 ──
   async function play({ from = Math.min(keep.cur.bar, count() - 1), loop = false } = {}) {
-    if (!N.hasNotes(S0())) return toast('아직 적은 음이 없어.');
+    if (!N.hasNotes(S0())) return toast('적은 음 없음');
     const order = N.playOrder(S0());
     if (!loop && !order.includes(from)) from = 0;
     const list = loop ? [from] : order.slice(order.indexOf(from));

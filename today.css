@@ -1,0 +1,85 @@
+/* 오늘: 시간, 요일, 연습 기록 */
+.today, .today-log { padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.today .hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 6px; }
+.today .date { font-size: 1rem; font-weight: 600; }
+.today-times { display: grid; align-content: center; gap: 14px; padding: 10px 0 18px; font-variant-numeric: tabular-nums; }
+.today-times p { display: grid; gap: 2px; }
+.today-times .label { font-size: .8rem; font-weight: 500; color: var(--hero-sub); }
+.today-all .figure { font-size: min(4rem, 16.5vw); }
+.today-now .figure { font-size: 2.2rem; }
+.today-open { margin-bottom: -8px; }
+
+/* 요일 막대. 손가락 하나 너비(44px)가 나오도록 화면 가장자리까지 쓴다 */
+.wk { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -16px; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.wk-head { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; }
+.wk-shown { display: grid; justify-items: center; min-height: 52px; padding: 0; border: 0; background: none; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.wk-shown small { color: var(--hero-sub); font-size: .78rem; }
+.wk-shown span { display: flex; align-items: center; gap: 4px; padding-left: 20px; } /* 오른쪽 화살표만큼 밀어 가운데를 맞춘다 */
+.wk-shown b { font-weight: 600; font-size: 1.05rem; }
+.wk-plot { --tall: 132px; position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 8px; }
+.wk-day { display: grid; grid-template-rows: var(--tall) 26px; justify-items: center; align-items: end; min-width: 0; padding: 0; border: 0; background: none; font-size: .75rem; color: var(--hero-sub); }
+.wk-day i { width: min(22px, 56%); height: max(2px, var(--v) * 100%); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--on-hero) 46%, transparent); transition: height .35s cubic-bezier(.4, 0, .3, 1), background-color .3s, opacity .3s; }
+.wk-day.full i { background: var(--gold); }
+.wk-day.none i { opacity: .45; }
+.wk-day:disabled { cursor: default; opacity: .4; }
+.wk-day:disabled i { visibility: hidden; }
+.wk-day.today { color: var(--on-hero); font-weight: 700; }
+.wk-plot.picked i:not(.wk-line) { opacity: .42; }
+.wk-day[aria-pressed=true] { color: var(--on-hero); font-weight: 700; }
+.wk-plot.picked .wk-day[aria-pressed=true] i { opacity: 1; }
+.wk-day[aria-pressed=true]:not(.full) i { background: var(--on-hero); }
+.wk-day span { line-height: 26px; }
+.wk-line { position: absolute; left: 8px; right: 8px; bottom: calc(26px + var(--v) * var(--tall)); border-top: 1px solid color-mix(in srgb, var(--on-hero) 30%, transparent); pointer-events: none; transition: bottom .35s cubic-bezier(.4, 0, .3, 1); }
+.wk-line.avg { border-top: 1px dashed var(--on-hero); opacity: .7; z-index: 1; }
+.wk-keys { display: flex; justify-content: center; align-items: center; gap: 20px; min-height: 44px; font-size: .78rem; color: var(--hero-sub); font-variant-numeric: tabular-nums; }
+.wk-key { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; color: inherit; }
+.wk-key::before { content: ""; width: 16px; border-top: 1px solid color-mix(in srgb, var(--on-hero) 45%, transparent); }
+.wk-key.avg::before { border-top: 1px dashed var(--on-hero); }
+
+/* 할 일 */
+.tasks .ask { margin-bottom: 14px; }
+.tasks .line .what { font-size: 1.06rem; }
+.tasks .open .what { font-weight: 700; }
+.tasks .done .what { color: var(--muted); text-decoration: line-through; }
+.line:disabled { cursor: default; }
+.inner { display: grid; gap: 12px; padding: 0 0 14px; }
+.links { display: flex; gap: 4px; margin-inline: -10px; }
+.links button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--accent); font-weight: 600; }
+.arrow { flex: 0 0 auto !important; font-style: normal; color: var(--muted); }
+
+/* 정산 */
+.settle-sum, .log-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-variant-numeric: tabular-nums; }
+.settle-sum .figure, .log-sum .figure { font-size: min(3rem, 11.5vw); }
+.words { display: grid; gap: 14px; }
+.words textarea { font: 400 1.05rem/1.65 var(--said); resize: none; overflow: hidden; }
+
+/* 연습 기록 */
+.log-sum { padding-bottom: 18px; }
+.log-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 14px 0; }
+.log-run .what { font-weight: 500; }
+.log-run .time { font-variant-numeric: tabular-nums; text-align: right; }
+.log-run small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.log-run small:empty { display: none; }
+.log-notes { display: grid; }
+.log-note { width: 100%; min-height: 54px; display: grid; gap: 12px; padding: 16px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.log-note > span { display: grid; gap: 2px; }
+.log-months { display: grid; gap: 28px; }
+
+/* 설정의 하루 목표 */
+.today-goal { gap: 6px; }
+.today-goal > input:not(.hidden) { width: 3.2em; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: center; color: var(--ink); font-size: 1.06rem; font-variant-numeric: tabular-nums; }
+.today-goal > input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+
+/* 임시 해제 */
+.today-trial { justify-self: center; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--muted); font-size: .84rem; }
+.today-hold { position: relative; overflow: hidden; min-height: 58px; border: 1px solid var(--line); border-radius: var(--r); background: none; font-weight: 600; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.today-hold i { position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 34%, transparent); transform: scaleX(0); transform-origin: left; }
+.today-hold span { position: relative; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .today .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 32px; }
+  .today .hero .top { grid-column: 1 / -1; }
+  .today .wk { margin: 0; }
+  .today-all .figure { font-size: min(3.4rem, 6.4vw); }
+  .wk-plot { --tall: 110px; }
+}

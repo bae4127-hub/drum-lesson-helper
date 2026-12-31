@@ -12,11 +12,11 @@ import * as S from '../store.js';
 
 // ── 물음표를 눌렀을 때만 보이는 사실 ──────────────────
 const FACT = {
-  fire: ['심벌에 쓰는 청동은 구리 80, 주석 20쯤이야. 구리 막대 하나에 주석 막대 하나를 넣으면 그만큼 돼.', '주석이 많은 청동은 그대로 식으면 잘 깨져. 그래서 달궈서 눌러 펴기를 여러 번 되풀이해.'],
-  metal: ['공장에서는 부어 만든 덩어리를 달구고 롤러에 넣기를 되풀이해 넓혀. 한 방향으로만 밀면 길쭉해져.', '다 편 판은 아주 뜨거울 때 물에 담가 식혀. 그러면 망치질을 견딜 만큼 질겨져.', '홈은 돌아가는 판에 날을 대고 깎아 낸 자국이야. 얇아질수록 소리가 낮아져.'],
-  wood: ['북통은 얇은 나무판을 여러 겹 붙여 만들어. DW는 0.8mm쯤 되는 판을 결이 가로와 세로로 번갈아 가게 8겹 붙인 통도 만들어.', '헤드가 닿는 끝은 비스듬히 깎아. 45도로 많이 깎고, 안쪽을 30도로 깎고 바깥을 둥글린 통도 있어.'],
-  torch: ['한 자리만 달구면 그 자리만 물러져. 붉은빛은 500도를 넘으면 보이기 시작해.'], hammer: ['누르고 있을수록 높이 들려. 망치 자리만 얇아지고 밀려난 쇠는 둘레로 가.'], punch: ['종은 달군 쇠를 틀로 눌러 만들어. 식은 채로 누르면 금이 가기 쉬워.'], bit: ['돌림판을 돌리고 날을 대면 둥근 홈이 파여. 깎는 만큼 가벼워지고 낮은 소리가 나.'],
-  router: ['북통 끝에 대면 45도로 깎여. 돌림판에 올리면 둘레가 고르게 깎여.'], glue: ['다음 겹이 붙으려면 바깥이 골고루 젖어 있어야 해.'], key: ['나사 가까이 대고 오른쪽으로 끌면 조여지고 왼쪽으로 끌면 풀려. 여덟 개가 고를수록 음이 하나로 들려.'], gouge: ['결을 따라 밀면 매끈하고, 거스르면 뜯겨.'], drill: ['북통에는 공기가 드나드는 작은 구멍이 하나 있어.'], acid: ['녹이 앉은 심벌은 높은 소리가 조금 죽어.'], sand: ['고운 겉은 여러 번 문질러야 나와.'], lacquer: ['칠하고 문지르기를 되풀이하면 거울처럼 돼.'],
+  fire: ['심벌용 청동은 구리 80, 주석 20쯤. 구리 막대 하나에 주석 막대 하나면 그 비율.', '주석이 많은 청동은 그대로 식으면 깨지기 쉬움. 그래서 달궈 눌러 펴기를 여러 번 반복.'],
+  metal: ['공장에서는 부어 만든 덩어리를 달궈 롤러에 넣기를 반복해 넓힘. 한 방향으로만 밀면 길쭉한 모양.', '다 편 판은 아주 뜨거울 때 물에 담가 식히기. 망치질을 견딜 만큼 질겨짐.', '홈은 돌아가는 판에 날을 대고 깎아 낸 자국. 얇을수록 낮은 소리.'],
+  wood: ['북통은 얇은 나무판 여러 겹. DW에는 0.8mm쯤 되는 판을 결이 가로와 세로로 번갈아 가게 8겹 붙인 통도 있음.', '헤드가 닿는 끝은 비스듬히 깎기. 45도가 많고, 안쪽을 30도로 깎고 바깥을 둥글린 통도 있음.'],
+  torch: ['한 자리만 달구면 그 자리만 물러짐. 붉은빛은 500도를 넘으면 보이기 시작.'], hammer: ['오래 누를수록 높이 들리는 망치. 망치 자리만 얇아지고 밀려난 쇠는 둘레로.'], punch: ['종은 달군 쇠를 틀로 눌러 만듦. 식은 채로 누르면 금이 가기 쉬움.'], bit: ['돌림판을 돌리고 날을 대면 파이는 둥근 홈. 깎는 만큼 가벼워지고 낮은 소리.'],
+  router: ['북통 끝에 대면 45도. 돌림판에 올리면 둘레가 고르게 깎임.'], glue: ['다음 겹을 붙이려면 바깥이 골고루 젖은 상태.'], key: ['나사 가까이에서 오른쪽으로 끌면 조임, 왼쪽은 풀림. 여덟 개가 고를수록 하나로 들리는 음.'], gouge: ['결을 따라 밀면 매끈, 거스르면 뜯김.'], drill: ['북통에는 공기가 드나드는 작은 구멍 하나.'], acid: ['녹이 앉은 심벌은 높은 소리가 조금 죽음.'], sand: ['고운 겉은 여러 번 문지른 결과.'], lacquer: ['칠하기와 문지르기를 반복하면 거울 같은 광택.'],
 };
 
 // ── 소리 ──────────────────────────────────────────────
@@ -38,9 +38,9 @@ const clamp = v => Math.min(1, Math.max(0, v));
 
 export function render(app) {
   if (app.page?.name === 'store') return storePage(app);
-  const { state } = app, gl = renderer(), title = h('header', { class: 'hero top' }, h('h1', {}, '놀이방'), gl && h('div', { class: 'play-tools' }, h('button', { class: 'iconbtn', 'aria-label': '철물점', onclick: () => app.go('play', { name: 'store' }) }, icon('cart', 23)), h('button', { class: 'iconbtn', 'aria-label': '실제로는 어떻게 만드는지', onclick: () => facts() }, icon('ask'))));
-  if (!gl) return h('div', { class: 'page' }, title, h('p', { class: 'ask' }, '이 기기에서는 3D를 그릴 수 없어서 놀이방을 열지 못해.'));
-  const box = h('div', { class: 'gl play-gl', 'data-instant': true, role: 'application', 'aria-label': '작업장. 물건을 끌어 옮기고, 벽의 도구를 눌러 쥔다' }), names = h('div', { class: 'play-names' }), hand = h('div', { class: 'play-hand' }), pour = h('button', { class: 'play-pour', hidden: true, onclick: () => { unlock().catch(() => {}); w.tip(); draw(); } }), el = h('div', { class: 'page room play' }, title, h('div', { class: 'stagebox play-view' }, box, names, hand, pour));
+  const { state } = app, gl = renderer(), title = h('header', { class: 'hero top' }, h('h1', {}, '놀이방'), gl && h('div', { class: 'play-tools' }, h('button', { class: 'iconbtn', 'aria-label': '철물점', onclick: () => app.go('play', { name: 'store' }) }, icon('cart', 23)), h('button', { class: 'iconbtn', 'aria-label': '실제 제작법', onclick: () => facts() }, icon('ask'))));
+  if (!gl) return h('div', { class: 'page' }, title, h('p', { class: 'ask' }, '3D를 지원하지 않는 기기'));
+  const box = h('div', { class: 'gl play-gl', 'data-instant': true, role: 'application', 'aria-label': '작업장' }), names = h('div', { class: 'play-names' }), hand = h('div', { class: 'play-hand' }), pour = h('button', { class: 'play-pour', hidden: true, onclick: () => { unlock().catch(() => {}); w.tip(); draw(); } }), el = h('div', { class: 'page room play' }, title, h('div', { class: 'stagebox play-view' }, box, names, hand, pour));
   const sound = speaker(); let w = null, asked = false, before = 0, slow = 0, ratio = Math.min(devicePixelRatio, 2), saveTimer = 0;
 
   const api = { draw, paint() { if (w && box.clientWidth) w.paint(box.clientWidth, box.clientHeight, ratio); }, free() { sound.stop(); clearInterval(saveTimer); w?.free(); } };
@@ -72,16 +72,16 @@ export function render(app) {
   function facts() {
     const now = STATIONS.reduce((a, s) => (Math.abs(s.x - w.view.to) < Math.abs(a.x - w.view.to) ? s : a)), tool = w.hand, list = w.things.filter(ready), hot = w.things.filter(t => t.plate && !t.plate.liquid && t.size > .07 && !ready(t));
     sheet(tool ? w.handle.name : now.name, close => [h('div', { class: 'play-facts' }, (FACT[tool] ?? FACT[now.id]).map(t => h('p', {}, t))),
-      list.length + hot.length > 0 && h('div', { class: 'lines' }, hot.map(t => h('div', { class: 'line' }, h('span', { class: 'what' }, `심벌 ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '아직 뜨거워'))), list.map(t => h('button', { class: 'line', onclick: () => { close(); takeHome(t); } }, h('span', { class: 'what' }, `${t.plate ? '심벌' : '북'} ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '보관함에 넣기'), icon('next', 18)))),
-      h('p', { class: 'sub' }, `놀이방에서 나가고 ${S.BENCH_MINUTES}분이 지나면 작업대가 비워져.`), h('button', { class: 'btn', onclick: () => { close(); tidy(); } }, '초기화하기')]);
+      list.length + hot.length > 0 && h('div', { class: 'lines' }, hot.map(t => h('div', { class: 'line' }, h('span', { class: 'what' }, `심벌 ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '아직 뜨거움'))), list.map(t => h('button', { class: 'line', onclick: () => { close(); takeHome(t); } }, h('span', { class: 'what' }, `${t.plate ? '심벌' : '북'} ${Math.round(t.size * 2 / .0254)}″`), h('span', { class: 'value' }, '보관함에 넣기'), icon('next', 18)))),
+      h('p', { class: 'sub' }, `놀이방을 나가고 ${S.BENCH_MINUTES}분 뒤 작업대 초기화`), h('button', { class: 'btn', onclick: () => { close(); tidy(); } }, '초기화하기')]);
   }
   function takeHome(t) {
     const inch = Math.round(t.size * 2 / .0254), kinds = t.plate ? [{ id: 'splash', name: '스플래시' }, { id: 'crash', name: '크래시' }, { id: 'ride', name: '라이드' }] : [{ id: 'snare', name: '스네어' }, { id: 'tom', name: '탐' }, { id: 'floor', name: '플로어탐' }]; let kind = t.plate ? (inch < 13 ? 'splash' : inch > 19 ? 'ride' : 'crash') : inch < 13 ? 'tom' : 'snare';
     sheet('보관함에 넣기', close => [choices('종류', kinds, kind, id => { kind = id; }), h('button', { class: 'btn primary', onclick: () => {
-      w.letGo(); const data = t.plate ? t.plate.save() : t.wall.save(), g = S.keepMade(state, { kind, type: t.plate ? 'plate' : 'wall', inch, depth: t.wall ? t.wall.depth : 0, note: t.plate ? alloyText(t.plate) : '', data }); const i = w.things.indexOf(t); if (i >= 0) w.discard(t); state.play = w.save(); app.save(); close(); draw(); toast('보관함에 넣었어.', { label: '보기', run: () => app.go('drums', { name: 'gear', id: g.uid }) });
+      w.letGo(); const data = t.plate ? t.plate.save() : t.wall.save(), g = S.keepMade(state, { kind, type: t.plate ? 'plate' : 'wall', inch, depth: t.wall ? t.wall.depth : 0, note: t.plate ? alloyText(t.plate) : '', data }); const i = w.things.indexOf(t); if (i >= 0) w.discard(t); state.play = w.save(); app.save(); close(); draw(); toast('보관 완료', { label: '보기', run: () => app.go('drums', { name: 'gear', id: g.uid }) });
     } }, '넣기')]);
   }
-  function tidy() { w.letGo(); state.play = w.save(); const old = S.clearBench(state); restart(); app.save(); toast('처음으로 돌려놨어.', { label: '되돌리기', run: () => { if (!holds(api)) return; S.restoreBench(state, old); app.save(); restart(); } }); }
+  function tidy() { w.letGo(); state.play = w.save(); const old = S.clearBench(state); restart(); app.save(); toast('초기화 완료', { label: '되돌리기', run: () => { if (!holds(api)) return; S.restoreBench(state, old); app.save(); restart(); } }); }
   function restart() { w.free(); open(); draw(); }
   function open() { w = works({ gl, env: surroundings(gl), saved: state.play, sound, shop, onchange: () => drawHand() }); drawHand(); }
 

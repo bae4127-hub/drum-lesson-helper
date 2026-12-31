@@ -145,13 +145,13 @@ export function drawScore(score, { bare = false, first = Infinity, sticking = tr
   const el = bare ? rows[0] : h('div', { class: 'paper', role: 'img', 'aria-label': label ?? '악보' }, rows);
   if (bare) el.setAttribute('aria-hidden', 'true');
   let last = null;
-  return { el, notes, mark(id) { // 지금 울리는 음
+  return { el, notes, mark(id, follow = true) { // 지금 울리는 음
     const next = notes.get(id);
     if (next === last) return;
     last?.classList.remove('now');
     next?.classList.add('now');
     last = next;
-    if (next && rows.length > 2) { const r = next.ownerSVGElement, box = r.getBoundingClientRect(); if (box.bottom > innerHeight - 90 || box.top < 60) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (follow && next && rows.length > 2) { const r = next.ownerSVGElement, box = r.getBoundingClientRect(); if (box.bottom > innerHeight - 90 || box.top < 60) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }, clear() { last?.classList.remove('now'); last = null; } };
 }
 
@@ -248,13 +248,13 @@ export function longScore({ width = 330, least = 0, numbers = true, label = '악
       const box = found.row.el.getBoundingClientRect(), [top, bottom] = span(), move = box.top < top ? box.top - top : box.bottom > bottom ? (block === 'follow' ? box.top - top : box.bottom - bottom) : 0;
       if (move) scrollBy({ top: move, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     },
-    mark(id) {
+    mark(id, follow = true) {
       const i = firsts.findLastIndex((f, j) => f <= id && (firsts[j + 1] ?? Infinity) > id), found = viewOf(i), note = found?.view.notes.get(id - firsts[i] + found.view.base);
       if (note === last) return;
       last?.classList.remove('now');
       note?.classList.add('now');
       last = note;
-      if (note) this.show(i, 'follow');
+      if (note && follow) this.show(i, 'follow');
     },
     clear() { last?.classList.remove('now'); last = null; },
   };

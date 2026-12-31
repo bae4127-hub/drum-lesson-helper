@@ -1,25 +1,64 @@
-/* 내 드럼의 보관함. 방은 늘 저녁이라 어둡다: 그 위의 글자는 --lit */
-.room { gap: 0; padding-bottom: 0; --lit: color-mix(in oklab, var(--beat) 14%, white); height: calc(100dvh - var(--tabs) - var(--safe)); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+/* 내 드럼의 방. 방은 늘 저녁이라 어둡다: 그 위의 글자는 --lit */
+.room { position: relative; gap: 0; padding-bottom: 0; --lit: color-mix(in oklab, var(--beat) 14%, white); height: calc(100dvh - var(--tabs) - var(--safe)); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .room .stagebox { margin-top: 0; height: auto; min-height: 0; }
 .room .hero.top { gap: 0; }
 .room-tools { display: flex; margin-right: -12px; }
-.room-tools button { min-width: 44px; min-height: 46px; padding: 0 9px; border: 0; background: none; color: inherit; font-size: .92rem; font-weight: 600; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-.room-tools .dot { margin: 0; }
-.room-gl { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; overflow: hidden; background: color-mix(in oklab, var(--hero) 8%, #121110); }
+.text-tool { margin: 0 -12px 0 auto; }
+:is(.room-tools button, .text-tool) { min-width: 44px; min-height: 46px; padding: 0 9px; border: 0; background: none; color: inherit; font-size: .92rem; font-weight: 600; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.room-gl { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; background: color-mix(in oklab, var(--hero) 8%, #121110); }
 .holding .room-gl { touch-action: none; }
 .room-gl canvas { transition: opacity .45s; }
 .room-pads { position: absolute; inset: 0; }
 .room-pad { position: absolute; inset: 0 auto auto 0; padding: 0; border: 0; border-radius: 10px; background: none; }
 .room-pad.disc { border-radius: 50%; }
-.room-pad.leaf { z-index: 1; touch-action: none; } /* 앞판과 문은 뒤에 든 헤드보다 앞에 있다 */
-.far .room-pad, .room-pad.far { width: 1px !important; height: 1px !important; transform: none !important; clip-path: inset(50%); }
+.room-pad.leaf { z-index: 1; touch-action: pinch-zoom; } /* 앞판과 문은 뒤에 든 헤드보다 앞에 있다 */
+.room-pad.tray { z-index: 2; }
+:is(.snare, .cymbal) > .room-pad:not(.leaf) { z-index: 1; } /* 유리 너머로 보이는 스네어와 심벌은 바로 꺼낸다 */
+.cymbal > .room-pad:not(.leaf) { touch-action: pinch-zoom; }
+/* 편집: 누르면 보관함으로 간다는 표시 */
+.room-cut { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: rgb(22 19 17 / .84); box-shadow: 0 0 0 1px rgb(255 246 232 / .5); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.room-cut::after { content: ""; position: absolute; inset: 11px 6.5px; background: #fff6e8; }
+.editing .room-cut { opacity: 1; }
+.far .room-pad, .room-pad.far { visibility: hidden; width: 1px !important; height: 1px !important; transform: none !important; clip-path: inset(50%); }
 .room-pad:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
-.room :is(.room-names, .room-foot, .room-plate, .room-none) { color: var(--lit); }
+.room :is(.room-foot, .room-plate, .room-none) { color: var(--lit); }
 
-/* 이름줄: 왼쪽과 오른쪽에 무엇이 있는지. 걷는 만큼 함께 흐른다 */
-.room-names { position: absolute; inset: auto 0 0; height: 76px; pointer-events: none; background: linear-gradient(transparent, rgb(8 7 6 / .88)); transition: opacity .3s; }
-.room-names button { position: absolute; left: 50%; bottom: 4px; min-width: 60px; min-height: 48px; padding: 0 8px; border: 0; background: none; color: inherit; font-size: .95rem; font-weight: 500; white-space: nowrap; pointer-events: auto; transition: none; }
-.room-names [aria-current] { font-weight: 700; }
+/* 이름줄: 종류마다 하나씩, 늘 같은 자리에. 눕히면 낮은 화면을 가리지 않게 머리줄로 올라간다 */
+.room-names { position: absolute; z-index: 1; inset: auto 0 0; height: 76px; padding: 0 6px 4px; display: flex; justify-content: center; align-items: end; color: var(--lit); pointer-events: none; background: linear-gradient(transparent, rgb(8 7 6 / .88)); transition: opacity .3s, visibility .3s, transform .42s cubic-bezier(.4, 0, .3, 1); }
+.room-names button { flex: 0 1 68px; min-width: 44px; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font-size: .95rem; font-weight: 500; white-space: nowrap; opacity: .62; pointer-events: auto; }
+.room-names [aria-current] { font-weight: 600; opacity: 1; }
+
+/* 보관함: 편집하는 동안 방 아래에(눕히면 오른쪽에) 늘어선다 */
+.room-tray { position: absolute; inset: auto 0 0; height: 80px; display: flex; align-items: center; gap: 4px; padding: 0 20px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; background: var(--surface); color: var(--ink); transform: translateY(100%); visibility: hidden; transition: transform .42s cubic-bezier(.4, 0, .3, 1), visibility .42s; }
+.editing > .room-view > .room-tray { transform: none; visibility: visible; }
+.room-tray > small { flex: none; padding-right: 12px; font-size: .9rem; font-weight: 600; }
+.room-tray > .empty { color: var(--muted); font-size: .9rem; }
+.editing .room-names { transform: translateY(-80px); }
+@media (max-height: 480px) and (orientation: landscape) {
+  .room-tray { inset: 0 0 0 auto; width: 108px; height: auto; flex-direction: column; padding: 14px 0; overflow: hidden auto; transform: translateX(100%); }
+  .room-tray > small { padding: 0 0 4px; }
+  .room .room-names { position: static; flex: 1; min-width: 0; height: auto; padding: 0; color: inherit; background: none; transform: none; }
+  .room-names button { opacity: .82; }
+  .room-names [aria-current] { opacity: 1; box-shadow: inset 0 -2px var(--beat); }
+  .room-cut { scale: .75; }
+  .room .room-names + .room-tools { min-width: 100px; justify-content: end; }
+  .room .room-held { inset: 0 0 0 auto; width: clamp(190px, 31vw, 250px); padding: 0; align-content: center; background: linear-gradient(90deg, transparent, rgb(8 7 6 / .8) 50px); }
+}
+/* 알림은 편집의 '완료'를 가리지 않게 방 위에 뜬다 */
+body:has(.room:not(.leaving)) #toast { top: calc(var(--notch) + 68px); }
+.gear-tile { flex: none; width: 84px; min-height: 64px; padding: 4px 4px 2px; border: 0; background: none; color: inherit; display: grid; justify-items: center; align-content: start; gap: 2px; }
+.gear-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+.gear-tile .shot { width: 48px; height: 40px; object-fit: contain; }
+/* 끼울 헤드나 북 한 줄 */
+.gear-strip { min-width: 0; }
+.gear-strip h3 { padding-bottom: 8px; }
+.gear-strip > div { display: flex; gap: 2px; margin: 0 -20px; padding: 0 16px 4px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gear-strip .gear-tile { width: 92px; min-height: 86px; padding: 6px 6px 0; border-bottom: 2px solid transparent; color: var(--muted); }
+.gear-strip .gear-tile > :first-child { width: 56px; height: 48px; }
+.gear-strip i { display: grid; place-items: center; }
+.gear-strip i::after { content: ""; width: 42px; height: 42px; border: 1px solid currentColor; border-radius: 50%; }
+.gear-strip .gear-tile > .icon { padding: 13px 17px; }
+.gear-strip [aria-pressed=true] { color: var(--ink); font-weight: 600; border-color: currentColor; }
 .holding .room-names, .room:not(.holding) .room-held { opacity: 0; visibility: hidden; }
 
 /* 손에 든 악기 */
@@ -37,12 +76,11 @@
 
 .room-none { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: 12px; padding: 60px 20px 26px; background: linear-gradient(transparent, rgb(0 0 0 / .72) 55%); }
 .room-none .btn { color: inherit; border-color: color-mix(in oklab, var(--lit) 45%, transparent); }
-.room-trial { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
-.room-trial .btn { margin-right: -18px; min-height: 46px; }
 
 /* 3D가 없을 때 */
 .room.flat { height: auto; overflow: visible; gap: 20px; padding-bottom: calc(var(--tabs) + var(--safe) + 24px); }
 .room.flat .stagebox { background: none; margin: 0; overflow: visible; }
 .plain { display: grid; gap: 18px; }
 .plain .display { margin: 0 -20px; border: 0; }
-.plain.stack { padding-top: 24px; }
+.plain.lines { gap: 0; }
+.plain:is(.stack, .ask) { padding-top: 24px; }

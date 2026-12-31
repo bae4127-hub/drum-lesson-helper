@@ -17,9 +17,9 @@ export function themesPage(app) {
     const t = themeOf(picked), short = t.price - S.balance(state);
     bar.hidden = picked === now;
     if (bar.hidden) return;
-    bar.replaceChildren(has(t) ? h('button', { class: 'btn primary', onclick: () => wear(t) }, '이 테마 쓰기')
-      : short > 0 ? h('span', { class: 'short' }, h('b', {}, won(short)), ' 모자라')
-        : h('button', { class: 'btn primary', onclick: () => { if (S.buyTheme(state, t.id)) { wear(t); toast(`${t.name} 테마를 샀어.`); } } }, `${won(t.price)}에 사기`));
+    bar.replaceChildren(has(t) ? h('button', { class: 'btn primary', onclick: () => wear(t) }, '테마 적용')
+      : short > 0 ? h('span', { class: 'short' }, h('b', {}, won(short)), ' 부족')
+        : h('button', { class: 'btn primary', onclick: () => { if (S.buyTheme(state, t.id)) { wear(t); toast(`${t.name} 테마 구매 완료`); } } }, `${won(t.price)} 구매`));
   }
   const sample = t => { // 이 테마의 색으로 그린 작은 화면
     const c = colorsOf(t);

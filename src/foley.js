@@ -1,4 +1,4 @@
-// 언박싱과 헤드장의 소리: 테이프, 골판지, 구겨진 종이, 비닐, 폼, 나무 서랍과 문. 모두 잡음을 다듬어 만든다.
+// 언박싱과 가구의 소리: 테이프, 골판지, 구겨진 종이, 비닐, 폼, 나무 서랍과 문, 펠트에 놓이는 심벌. 모두 잡음을 다듬어 만든다.
 import { unlock, context, sing, drone } from './audio.js';
 
 const RATE = 44100, { exp, abs, max, sin, PI } = Math;
@@ -16,7 +16,7 @@ function knock({ f, len, air, bright = 1800, seed = 5, drop = 0 }) {
   for (let i = 0; i < n; i++) { const t = i / n, e = exp(-t * 6.5) * (i < 60 ? i / 60 : 1); x += (r() - x) * a; y += (x - y) * a; p += 2 * PI * f * (1 - drop * t) / RATE; out[i] = (y * air * 2.4 + sin(p) * (1 - air) * .8) * e; } return level(out, .75);
 }
 const LOOPS = { rip: { grain: 420, lo: 900, hi: 7800, body: .12, fall: .0022 }, card: { grain: 90, lo: 160, hi: 1700, body: .3, fall: .006 }, paper: { grain: 70, lo: 700, hi: 6200, body: .05, fall: .005, seed: 8 }, plastic: { grain: 130, lo: 2300, hi: 11000, body: .03, fall: .0026, seed: 11 }, foam: { grain: 26, lo: 240, hi: 1500, body: .34, fall: .02, seed: 13 }, slide: { grain: 34, lo: 110, hi: 900, body: .5, fall: .012, seed: 17 } };
-const HITS = { snap: { f: 900, len: .09, air: .92, bright: 7000 }, flop: { f: 96, len: .24, air: .72, bright: 1300 }, thud: { f: 74, len: .26, air: .4, bright: 700, drop: .3 }, puff: { f: 210, len: .13, air: .8, bright: 2600, drop: .5 }, shut: { f: 112, len: .2, air: .5, bright: 1100, drop: .2 }, latch: { f: 1250, len: .05, air: .7, bright: 5200 } };
+const HITS = { snap: { f: 900, len: .09, air: .92, bright: 7000 }, flop: { f: 96, len: .24, air: .72, bright: 1300 }, thud: { f: 74, len: .26, air: .4, bright: 700, drop: .3 }, puff: { f: 210, len: .13, air: .8, bright: 2600, drop: .5 }, shut: { f: 112, len: .2, air: .5, bright: 1100, drop: .2 }, latch: { f: 1250, len: .05, air: .7, bright: 5200 }, felt: { f: 148, len: .15, air: .62, bright: 900, drop: .2 }, ting: { f: 1730, len: .8, air: .08, bright: 8000 } };
 const kept = {};
 
 export function foley() {

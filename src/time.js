@@ -31,10 +31,11 @@ export function clock(sec) {
   return hh ? `${hh}:${pad(mm)}:${pad(s % 60)}` : `${mm}:${pad(s % 60)}`;
 }
 
-/** 길이를 말로: 45분, 2시간 38분. 1분이 안 되면 초로. */
-export function spell(sec) {
-  const m = Math.floor(sec / 60), hh = Math.floor(m / 60);
-  return !m ? `${Math.floor(sec)}초` : !hh ? `${m}분` : m % 60 ? `${hh}시간 ${m % 60}분` : `${hh}시간`;
+/** 길이를 말로: 45분, 2시간 38분. 1분이 안 되면 초로. exact면 언제나 초까지: 1시간 3분 12초 */
+export function spell(sec, exact = false) {
+  const all = Math.floor(sec), m = Math.floor(all / 60), hh = Math.floor(m / 60), ss = all % 60;
+  if (!m) return `${all}초`;
+  return [hh && `${hh}시간`, m % 60 && `${m % 60}분`, exact && ss && `${ss}초`].filter(Boolean).join(' ');
 }
 
 export function fullDate(key) {

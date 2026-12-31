@@ -1,5 +1,6 @@
 // 글과 기록은 localStorage에, 용량이 큰 녹음은 IndexedDB에 둔다. 모두 이 기기 안에만 있다.
 import { createState, restore } from './store.js';
+import { EXAM_RENAMED } from './articles.js';
 
 const KEY = 'lesson-helper';
 
@@ -9,6 +10,7 @@ export function load() {
   if (!text) return { state: createState(), broken: false };
   try {
     const raw = JSON.parse(text), state = restore(raw);
+    if (state) state.learn.exam = state.learn.exam.map(x => EXAM_RENAMED[x] ?? x);
     // paid: 점수를 쓰던 때의 자료를 돈으로 바꿨다
     if (state) return { state, broken: false, paid: raw.currency !== state.currency && state.ledger.length > 0 };
   } catch { /* 아래에서 처리 */ }

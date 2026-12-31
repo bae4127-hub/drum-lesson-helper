@@ -127,6 +127,13 @@ const FORCE = { ghost: 0.2, tap: 0.62, accent: 1, open: 0.8, half: 0.8, bell: 0.
 /** 앞꾸밈음은 본음보다 얼마나 먼저 치는지(초) */
 const EARLY = { 1: [0.03], 2: [0.09, 0.045] };
 
+/** 열린 하이햇은 다음 하이햇(손이든 발이든)이 닫는다. */
+export function closeHats(hits, ticks) {
+  const hats = hits.filter(h => h.part === 'hihat' || h.part === 'pedal');
+  hats.forEach((h, i) => { if (h.art === 'open' || h.art === 'half') h.until = (hats[i + 1] ?? { at: ticks + hats[0].at }).at - h.at; });
+  return hits;
+}
+
 /** 그릴 음표에서 칠 소리(hits)를 뽑고, 음마다 번호를 붙인다. */
 export function finish(score) {
   const hits = [];
@@ -155,10 +162,7 @@ export function finish(score) {
     start += bar.ticks;
   }
   hits.sort((a, b) => a.at - b.at || b.early - a.early);
-  // 열린 하이햇은 다음 하이햇(손이든 발이든)이 닫는다
-  const hats = hits.filter(h => h.part === 'hihat' || h.part === 'pedal');
-  hats.forEach((h, i) => { if (h.art === 'open' || h.art === 'half') h.until = (hats[i + 1] ?? { at: start + hats[0].at }).at - h.at; });
-  return Object.assign(score, { ticks: start, hits });
+  return Object.assign(score, { ticks: start, hits: closeHats(hits, start) });
 }
 
 /** 악보를 되풀이해 치는 순서를 만든다. 메트로놈 소리를 함께 낸다. */
@@ -176,14 +180,25 @@ export class PatternSequencer {
   #time(e) { return this.anchor.time + (e.at - this.anchor.tick) * this.spt - e.early; }
   get nextTime() { return this.list.length ? this.#time(this.list[0]) : Infinity; }
 
+  #lead(e) { return e.at - e.early / this.spt; }
+
   #load() {
     const { score } = this, { click, bar } = score.meter;
     const clicks = [];
     for (const b of score.bars) for (let t = 0; t < b.ticks; t += click) clicks.push({ kind: 'click', at: b.start + t, early: 0, strong: t % bar === 0 });
-    const lead = e => e.at - e.early / this.spt;
-    this.list = [...clicks, ...score.hits.map(h => ({ kind: 'hit', ...h }))].sort((a, b) => lead(a) - lead(b));
+    this.list = [...clicks, ...score.hits.map(h => ({ kind: 'hit', ...h }))].sort((a, b) => this.#lead(a) - this.#lead(b));
     this.span = score.ticks;
     this.counting = false;
+  }
+
+  /** 치는 도중에 악보가 바뀌면 아직 치지 않은 것부터 새 악보로 친다. */
+  setScore(score) {
+    this.score = score;
+    if (this.counting || this.done) return;
+    this.#load();
+    if (!this.last) return;
+    this.list = this.list.filter(e => this.#lead(e) > this.#lead(this.last));
+    if (!this.list.length) this.#turn();
   }
 
   /** 치는 도중에 빠르기를 바꾼다. */
@@ -199,18 +214,21 @@ export class PatternSequencer {
     const e = this.list.shift();
     const event = { ...e, time: this.#time(e), bpm: this.bpm, loop: this.loop, ...(e.until && { len: e.until * this.spt }) };
     this.last = e;
-    if (!this.list.length) {
-      this.anchor = { tick: 0, time: this.anchor.time + (this.span - this.anchor.tick) * this.spt };
-      this.last = null;
-      if (!this.counting) {
-        this.loop += 1;
-        this.peak = Math.max(this.peak, this.bpm);
-        if (this.loop >= this.loops) { this.done = true; return event; }
-        if (this.arch) this.#arch();
-      }
-      this.#load();
-    }
+    if (!this.list.length) this.#turn();
     return event;
+  }
+
+  /** 끝까지 쳤으면 처음으로 */
+  #turn() {
+    this.anchor = { tick: 0, time: this.anchor.time + (this.span - this.anchor.tick) * this.spt };
+    this.last = null;
+    if (!this.counting) {
+      this.loop += 1;
+      this.peak = Math.max(this.peak, this.bpm);
+      if (this.loop >= this.loops) { this.done = true; return; }
+      if (this.arch) this.#arch();
+    }
+    this.#load();
   }
 
   /** 천천히 → 빠르게 → 천천히. 두 번 칠 때마다 조금씩 바꾼다. */

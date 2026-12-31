@@ -35,12 +35,12 @@ function writePage(app) {
     grow(text);
     return h('div', { class: 'page note-page' }, head(app, '',
       h('input', { type: 'date', class: 'when', 'aria-label': '레슨 날짜', value: draft.date, max: dayKey(), onchange: e => { if (e.target.value) { draft.date = e.target.value; keep(); } } })),
-      h('h2', { class: 'ask' }, '뭘 배웠어?'), text, next);
+      h('h2', { class: 'ask' }, '레슨에서 배운 것'), text, next);
   }
   const left = state.tasks.filter(t => t.status === 'todo');
   return h('div', { class: 'page note-page' },
     h('header', { class: 'hero top' }, h('button', { class: 'iconbtn', 'aria-label': '뒤로', onclick: () => to(1) }, icon('back')), h('h1', {}, shortDate(draft.date))),
-    h('h2', { class: 'ask' }, '그래서 뭘 할 거야?'),
+    h('h2', { class: 'ask' }, '이번에 할 것'),
     h('div', {},
       h('ul', { class: 'lines' }, draft.todos.map((title, i) => h('li', { class: 'line' }, h('span', { class: 'what' }, title),
         h('button', { class: 'iconbtn', 'aria-label': `${title} 빼기`, onclick: () => { draft.todos.splice(i, 1); keep(); app.render(); } }, icon('close', 18))))),
@@ -61,12 +61,12 @@ const grow = el => requestAnimationFrame(() => { el.style.height = 'auto'; el.st
 // ── 노트 하나 ─────────────────────────────────────────
 function lessonPage(app, lesson) {
   const { state } = app, mine = state.tasks.filter(t => t.lessonId === lesson.id), lines = parseTranscript(lesson.transcript ?? '');
-  const text = h('textarea', { class: 'paper-text', 'aria-label': '레슨에서 배운 것', placeholder: '뭘 배웠어?', value: lesson.note ?? '', oninput: e => { lesson.note = e.target.value; grow(e.target); app.save(); } });
+  const text = h('textarea', { class: 'paper-text', 'aria-label': '레슨에서 배운 것', placeholder: '배운 것', value: lesson.note ?? '', oninput: e => { lesson.note = e.target.value; grow(e.target); app.save(); } });
   grow(text);
   const record = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav', class: 'hidden', onchange: async e => {
     const file = e.target.files[0];
     if (!file) return;
-    try { await putAudio(lesson.id, file); } catch { return toast('저장 공간이 부족해서 녹음을 넣지 못했어.'); }
+    try { await putAudio(lesson.id, file); } catch { return toast('녹음 넣기 실패: 저장 공간 부족'); }
     lesson.audio = { name: file.name, type: file.type };
     navigator.storage?.persist?.();
     app.save(); app.render();
@@ -86,9 +86,9 @@ function lessonPage(app, lesson) {
         h('span', {}, l.speaker && h('b', {}, `${l.speaker} `), l.text))))));
 }
 const more = (app, lesson) => sheet(shortDate(lesson.date), close => h('div', { class: 'lines' },
-  line('레슨 지우기', '', () => ask('이 레슨을 지울까?', '글, 녹음, 이 레슨에서 적은 할 일이 지워져. 연습 시간과 번 돈은 남아.', '지우기', () => {
+  line('레슨 지우기', '', () => ask('레슨 삭제', '글, 녹음, 이 레슨의 할 일 삭제. 연습 시간과 번 돈은 유지', '지우기', () => {
     S.removeLesson(app.state, lesson.id);
-    if (lesson.audio) deleteAudio(lesson.id).catch(() => toast('녹음 파일을 지우지 못했어.'));
+    if (lesson.audio) deleteAudio(lesson.id).catch(() => toast('녹음 파일 삭제 실패'));
     close(); app.save(); app.back();
   }), { cls: 'danger' })));
 
@@ -104,7 +104,7 @@ function taskSheet(app, t) {
     t.status === 'passed' && h('button', { class: 'btn', onclick: () => {
       const pay = S.confirmTask(app.state, t.id);
       close(); app.save(); app.render(); toast(`선생님 확인. +${won(pay)}`);
-    } }, '선생님이 확인했어')]);
+    } }, '선생님 확인')]);
 }
 
 function donePage(app) {

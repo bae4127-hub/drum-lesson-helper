@@ -3,7 +3,7 @@
 import { h, icon, calm } from './dom.js';
 import { renderer, takeOver, holds, light } from './stage.js';
 import { T, model } from '../models.js';
-import { packsOf, sheet, kraft, parcel, waybillInk, tapeInk, bagInk, cardInk } from '../packs.js';
+import { packsOf, cartonOf, sheet, kraft, parcel, waybillInk, tapeInk, bagInk, cardInk } from '../packs.js';
 import { product, isDrum, shopPhoto } from '../gear.js';
 import * as S from '../store.js';
 import { waybill } from '../shop.js';
@@ -247,7 +247,7 @@ export function table(box, { label, items, all, cut = false, on }) {
   const k_last = () => live && live.left ? false : true;
   let live = null, big = null;
   // 택배 상자 하나에 모두 담는다. 작은 것이 위에 온다
-  const packs = packsOf(items), pad = .045, W = max(.24, ...packs.map(p => p.w)) + pad, D = max(.2, ...packs.map(p => p.d)) + pad, tall = max(...packs.map(p => p.h), min(.85, packs.reduce((n, p) => n + p.h + .002, 0))), H = tall + .1, left = [];
+  const packs = packsOf(items), { w: W, d: D, h: H, tall } = cartonOf(packs), left = [];
   const built = packs.map(p => ({ slip, lid: lidBox, carton: drumBox })[p.type](p));
   let sum = 0; const inside = []; for (const b of built) { if (inside.length && sum + b.h > tall + .01) { b.g.visible = false; b.wait = true; } else sum += b.h; inside.unshift(b); } // 다 들어가지 않으면 큰 것은 밑에 가려 두었다가 자리가 나면 보인다
   left.push(...built);

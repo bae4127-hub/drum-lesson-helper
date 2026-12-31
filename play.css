@@ -22,6 +22,9 @@
 .play-turn span { font-size: .95rem; font-weight: 600; }
 .play-turn small { margin-left: 8px; color: inherit; font-weight: 500; opacity: .8; }
 /* 철물점 */
+.store-tabs { display: flex; gap: 20px; margin: -8px 0 0; border-bottom: 1px solid var(--line); }
+.store-tabs button { flex: none; min-width: 44px; height: 48px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+.store-tabs [aria-current] { color: var(--ink); font-weight: 700; border-color: var(--ink); }
 .store-money { margin: 0; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .store-kind { margin: 0 0 6px; color: var(--muted); font-size: .9rem; font-weight: 600; }
 .store-row { min-height: 84px; }

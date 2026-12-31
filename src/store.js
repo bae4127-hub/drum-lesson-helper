@@ -3,11 +3,12 @@ import { GOODS, goodsOf, isTool } from './play/goods.js';
 import { dayKey, addDays, daysBetween, spell } from './time.js';
 import { defaultRhythm, fullRhythm } from './sequencer.js';
 import { PASS_PAY, CONFIRM_PAY, WON_PER_POINT, SKINS, payFor } from './game.js';
-import { product, setMade, spotOf, isDrum, onFloor, inches, LEGACY, headFits, headsFor, toneOf, HEAD_LIFE } from './gear.js';
+import { PRODUCTS, product, setMade, spotOf, isDrum, onFloor, inches, LEGACY, headFits, headsFor, toneOf, HEAD_LIFE } from './gear.js';
 import { THEMES, themeOf } from './themes.js';
 import { shippingFee, costOf, trackOf, orderName, REQUESTS } from './shop.js';
 
 export const TASK_SECONDS = 300;
+export const GOAL_MAX = 600; // 하루 목표는 10시간까지
 
 let seq = 0;
 /** 와이파이(http) 시험 접속에서도 되도록 crypto.randomUUID를 쓰지 않는다. */
@@ -16,7 +17,7 @@ export const newId = () =>
 
 export const createState = () => ({
   version: 1,
-  settings: { name: '', lessonDay: null, goalMinutes: 30 },
+  settings: { name: '', lessonDay: null, goalMinutes: 30 }, // 하루 목표는 GOAL_MAX분까지
   lessons: [], // 레슨 노트: { id, date, note(직접 쓴 글), transcript, audio }
   noteDraft: null, // 쓰다 만 노트: { date, step, note, todos }
   tasks: [],
@@ -25,20 +26,22 @@ export const createState = () => ({
   ledger: [], // 통장: { id, amount(원), note, at }
   wish: null, // 돈을 모아 사려는 상품. 고르기 전에는 비어 있다
   cart: [], // { id, finish, size, head(함께 끼워 올 헤드) }
-  orders: [], // 주문: { id, at, items: [{ id, finish, size, head, price }], fee, total, request, canceledAt, openedAt, told }
+  orders: [], // 주문: { id, at, items: [{ id, finish, size, head, price }], fee, total, request, canceledAt, openedAt, told, before(되돌릴 때 돌려놓을 장바구니와 목표) }
+  seen: [], // 최근에 본 상품. 새 것부터 SEEN_MAX개
   live: null,
-  pending: [], // 정산하기 전의 연습: { id, taskId, itemId, startedAt, seconds, startBpm, endBpm }
+  pending: [], // 정산하기 전의 연습: { id, taskId, itemId, startedAt, seconds, bars, startBpm, endBpm }
   draft: null, // 정산하다 만 글: { memo, feel, learned }
-  diary: [], // 정산할 때 쓴 글: { id, at, day, seconds, memo, feel, learned }
+  diary: [], // 정산할 때 쓴 글: { id, at, day, seconds, bars, memo, feel, learned }
   rhythm: defaultRhythm(),
-  presets: [], // 재생목록의 곡: { id, name, rhythm, bars, list }
+  presets: [], // v9까지 있던 재생목록. 지금은 쓰지 않지만 저장된 것은 그대로 둔다
   lists: [{ id: 'main', name: '기본' }],
   listId: 'main',
-  stage: { auto: false, now: false }, // 자동 넘김, 마디를 기다리지 않고 바로 바꾸기
-  gear: [], // 소장한 악기: { uid, id, finish, size, at, paid, head(북에 끼운 헤드의 uid), hits(헤드가, 북이면 원래 끼워져 온 헤드가 맞은 횟수) }
+  stage: { auto: false, now: false },
+  gear: [], // 소장한 악기: { uid, id, finish, size, at, paid, head(북에 끼운 헤드의 uid), hits(헤드가, 북이면 원래 끼워져 온 헤드가 맞은 횟수), stored(보관함에 넣어 숨겼으면 true) }
   stick: null, // 손에 쥔 스틱의 uid. 없으면 이름 없는 기본 스틱
   setup: [], // 무대에 놓은 악기: { uid, x, z, h, lean, face }. 몇 개든, 어디든
-  trial: null, // 예시 악기를 체험하는 동안: { on, setup(원래 무대) }
+  racks: {}, // 심벌장에서 사람이 고른 자리: { uid: [단, x] }. 옮긴 적이 없으면 비어 있다
+  trial: null, // 임시로 모든 악기와 택배를 써 보는 동안: { on, full, setup(원래 무대) }
   play: null, // 놀이방의 작업대: play/works.js의 save()
   playAt: null, // 놀이방에 마지막으로 있던 때. 나가고 10분이 지나면 작업대를 비운다
   shed: { trial: true, tools: [], stock: {}, pick: {} }, // 철물점: 임시로 모두 쓰는 중인가, 산 도구, 남은 재료 { id: 수 }, 갈래마다 고른 도구
@@ -48,7 +51,7 @@ export const createState = () => ({
   skins: ['march'], // v6까지의 앱 색. 산 것은 테마 목록에서 계속 쓸 수 있다
   skin: 'march',
   learn: { step: 1, items: {}, ear: { right: 0, total: 0 }, read: [], exam: [],
-    seat: 'eyes', grip: 'thumb', // 연주하는 손을 보는 자리와 스틱 잡는 법(ui/hands.js)
+    seat: 'eyes', grip: 'thumb', // 지금은 쓰지 않는다. 예전 기록에 있던 값만 지킨다
     writing: [], // 악보 쓰는 법에서 끝낸 단계의 id
     dictation: [] }, // 받아 적기: { at, itemId(만들어 낸 문제는 new:난이도), right, total, tries }
   scores: [], // 직접 쓴 악보: { id, name, kind, meter, bpm, bars, at }. 마디 적는 법은 notate.js
@@ -106,25 +109,41 @@ function post(state, id, amount, note, at = Date.now()) {
 }
 
 // ── 연습 ──────────────────────────────────────────────
-export const daySeconds = (state, day) =>
-  state.sessions.reduce((sum, s) => (s.day === day ? sum + s.seconds : sum), 0);
+/** 지금까지의 모든 연습. 정산하지 않은 것도, 글을 쓰지 않은 것도 기록이다. */
+export const runsOf = state => [...state.sessions, ...state.pending.map(r => ({ ...r, day: dayKey(r.startedAt), open: true }))];
+export const daySeconds = (state, day) => runsOf(state).reduce((sum, s) => (s.day === day ? sum + s.seconds : sum), 0);
+/** 그날 한 연습을 이름이 같은 것끼리 모은다: [{ taskId, itemId, seconds, bars, startBpm, endBpm, startedAt, open }]. 먼저 한 것부터 */
+export function dayLog(state, day) {
+  const out = new Map();
+  for (const r of runsOf(state).filter(r => r.day === day).sort((a, b) => a.startedAt - b.startedAt)) {
+    const key = r.itemId ?? r.taskId ?? '', was = out.get(key);
+    if (was) Object.assign(was, { seconds: was.seconds + r.seconds, bars: was.bars + (r.bars ?? 0), endBpm: r.endBpm, open: was.open || Boolean(r.open) });
+    else out.set(key, { taskId: r.taskId ?? null, itemId: r.itemId ?? null, seconds: r.seconds, bars: r.bars ?? 0, startBpm: r.startBpm, endBpm: r.endBpm, startedAt: r.startedAt, open: Boolean(r.open) });
+  }
+  return [...out.values()];
+}
+/** 연습한 날들. 새 날부터: [{ day, seconds, bars }] */
+export function practiceDays(state) {
+  const out = new Map();
+  for (const r of runsOf(state)) { const d = out.get(r.day) ?? { day: r.day, seconds: 0, bars: 0 }; d.seconds += r.seconds; d.bars += r.bars ?? 0; out.set(r.day, d); }
+  return [...out.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+}
 
 export const taskSeconds = (state, taskId, day) =>
-  [...state.sessions, ...state.pending.map(run => ({ ...run, day: dayKey(run.startedAt) }))].reduce((sum, s) => (s.taskId === taskId && (!day || s.day === day) ? sum + s.seconds : sum), 0);
+  runsOf(state).reduce((sum, s) => (s.taskId === taskId && (!day || s.day === day) ? sum + s.seconds : sum), 0);
 
 /** 지금까지의 모든 연습. avg는 처음 연습한 날부터 오늘까지, 쉰 날도 넣은 하루 평균이다. */
 export function totals(state, today) {
-  const seconds = state.sessions.reduce((n, s) => n + s.seconds, 0);
-  const first = state.sessions.reduce((d, s) => (s.day < d ? s.day : d), today);
-  return { seconds, avg: seconds / daysBetween(first, today), days: new Set(state.sessions.map(s => s.day)).size };
+  const runs = runsOf(state), seconds = runs.reduce((n, s) => n + s.seconds, 0), first = runs.reduce((d, s) => (s.day < d ? s.day : d), today);
+  return { seconds, avg: seconds / daysBetween(first, today), days: new Set(runs.map(s => s.day)).size };
 }
 
 /** 멈출 때마다 쌓아 두기만 한다. 기록과 돈은 정산할 때 한 번에. 같은 날 이어서 한 같은 연습은 한 줄로 모은다. */
 export function addRun(state, run) {
   if (!(run.seconds > 0)) return false;
-  const { id, taskId = null, itemId = null, startedAt, seconds, startBpm, endBpm } = run, last = state.pending.at(-1);
-  if (last && last.taskId === taskId && last.itemId === itemId && dayKey(last.startedAt) === dayKey(startedAt)) Object.assign(last, { seconds: last.seconds + seconds, endBpm });
-  else state.pending.push({ id, taskId, itemId, startedAt, seconds, startBpm, endBpm });
+  const { id, taskId = null, itemId = null, startedAt, seconds, bars = 0, startBpm, endBpm } = run, last = state.pending.at(-1);
+  if (last && last.taskId === taskId && last.itemId === itemId && dayKey(last.startedAt) === dayKey(startedAt)) Object.assign(last, { seconds: last.seconds + seconds, bars: (last.bars ?? 0) + bars, endBpm });
+  else state.pending.push({ id, taskId, itemId, startedAt, seconds, bars, startBpm, endBpm });
   const task = state.tasks.find(t => t.id === taskId);
   if (task) task.curBpm = endBpm;
   return true;
@@ -132,22 +151,24 @@ export function addRun(state, run) {
 /** 타이머에 쌓인 시간 */
 export const pendingSeconds = state => state.pending.reduce((n, r) => n + r.seconds, 0);
 
+export const pendingBars = state => state.pending.reduce((n, r) => n + (r.bars ?? 0), 0);
+
 /** 정산: 쌓인 연습을 기록으로 옮기고, 시급만큼 주고, 함께 쓴 글을 남기고, 타이머를 비운다. */
 export function settle(state, words = {}, rng = Math.random, now = Date.now()) {
-  const runs = state.pending.map(r => ({ ...r, seconds: Math.floor(r.seconds) })), total = Math.floor(pendingSeconds(state));
+  const runs = state.pending.map(r => ({ ...r, seconds: Math.floor(r.seconds) })), total = Math.floor(pendingSeconds(state)), bars = pendingBars(state);
   if (total < 1) return null;
   runs.at(-1).seconds += total - runs.reduce((n, r) => n + r.seconds, 0); // 1초가 안 되는 나머지도 버리지 않는다
   for (const r of runs) if (r.seconds > 0 && !state.sessions.some(s => s.id === r.id)) state.sessions.push({ ...r, day: dayKey(r.startedAt) });
   state.pending = []; state.draft = null;
-  const id = newId(), day = dayKey(now), wage = post(state, `settle:${id}`, payFor(total), `연습 ${spell(total)}`, now);
+  const id = newId(), day = dayKey(now), wage = post(state, `settle:${id}`, payFor(total), `연습 ${spell(total, true)}`, now);
   let surprise = 0;
   const boxId = `box:${day}`;
   if (total >= TASK_SECONDS && !state.ledger.some(e => e.id === boxId) && rng() < 1 / 7) {
     surprise = post(state, boxId, (1 + Math.floor(rng() ** 2 * 10)) * 10000, '깜짝 상자', now);
   }
   const text = Object.fromEntries(WORDS.map(([k]) => [k, (words[k] ?? '').trim()]));
-  if (Object.values(text).some(Boolean)) state.diary.push({ id, at: now, day, seconds: total, ...text });
-  return { seconds: total, wage, surprise };
+  if (Object.values(text).some(Boolean)) state.diary.push({ id, at: now, day, seconds: total, bars, ...text });
+  return { seconds: total, bars, wage, surprise };
 }
 /** 정산할 때 쓰는 칸 */
 export const WORDS = [['memo', '연습 메모'], ['feel', '느낀 점'], ['learned', '배운 점']];
@@ -167,37 +188,6 @@ export function streak(state, today) {
   let n = 0;
   while (days.has(day)) { n += 1; day = addDays(day, -1); }
   return n;
-}
-
-// ── 재생목록 ──────────────────────────────────────────
-export const songsOf = state => state.presets.filter(p => p.list === state.listId);
-
-/** 곡을 고르면 박자와 소리는 곡을 따르고, 크기·예비박·타이머·번쩍임은 지금 쓰는 대로 둔다. */
-export function songRhythm(state, song) {
-  const { volume, countIn, timer, flash, vibrate, ramp } = state.rhythm;
-  return { ...fullRhythm(song.rhythm), volume, countIn, timer, flash, vibrate, ramp: { ...ramp, on: false } };
-}
-
-export function addSong(state, name, bars = 8) {
-  const song = { id: newId(), name: name.trim(), rhythm: structuredClone({ ...state.rhythm, ramp: { ...state.rhythm.ramp, on: false } }), bars, list: state.listId };
-  state.presets.push(song);
-  return song;
-}
-
-/** 같은 목록 안에서 자리를 옮긴다. */
-export function moveSong(state, id, d) {
-  const mine = songsOf(state), i = mine.findIndex(p => p.id === id), other = mine[i + d];
-  if (!other) return;
-  const a = state.presets.indexOf(mine[i]), b = state.presets.indexOf(other);
-  [state.presets[a], state.presets[b]] = [other, mine[i]];
-}
-
-export function removeList(state, id) {
-  if (state.lists.length < 2) return false;
-  state.lists = state.lists.filter(l => l.id !== id);
-  state.presets = state.presets.filter(p => p.list !== id);
-  if (state.listId === id) state.listId = state.lists[0].id;
-  return true;
 }
 
 // ── 배우기 ────────────────────────────────────────────
@@ -285,6 +275,13 @@ export function putOn(state, uid) {
   state.setup.push(pose);
   return pose;
 }
+/** 보관함에 넣어 숨기거나 도로 꺼낸다. 넣으면 무대에서도 내려온다. 소장은 그대로다. */
+export function putAway(state, uid, away = true) {
+  const g = gearOf(state, uid);
+  if (!g) return false;
+  if (away) { g.stored = true; takeOff(state, uid); } else delete g.stored;
+  return true;
+}
 export const takeOff = (state, uid) => { state.setup = state.setup.filter(x => x.uid !== uid); };
 /** 모두 처음 자리로. 올려 둔 악기는 그대로 둔다. */
 export function resetSetup(state) { const uids = state.setup.map(x => x.uid); state.setup = []; uids.forEach(uid => putOn(state, uid)); }
@@ -321,31 +318,25 @@ export function holdStick(state, uid) {
 }
 
 // ── 예시 악기 체험 ────────────────────────────────────
-const SAMPLES = [
-  ['ludwig-supraphonic', 'chrome'], ['tama-starphonic', 'mappa'], ['zildjian-newbeat'], ['zildjian-k-dark'], ['sabian-hhx-evo'], ['zildjian-acustom-splash'],
-  ['remo-cs', null, 14], ['evans-hddry', null, 14], ['evans-g2', null, 14],
-];
-export const sampleCount = state => state.gear.filter(g => g.demo).length;
-/** 소장했을 때가 어떤지 보려고 헤드 3개, 스네어 2개, 심벌 4개를 빌려 준다. 통장과 연습 기록은 건드리지 않는다. */
-export function startTrial(state) {
-  if (state.trial) return false;
-  state.trial = { on: true, setup: structuredClone(state.setup) };
-  for (const [id, finish = null, size = null] of SAMPLES) {
-    const g = { uid: newId(), id, finish, size, at: null, paid: null, head: null, demo: true }, { kind } = product(id);
+export const trialOn = state => Boolean(state.trial?.on || state.shed.trial);
+/** 임시로 악기점의 모든 악기를 하나씩 빌려 주고, 모든 택배를 도착시킨다. 통장과 연습 기록은 건드리지 않는다. 한 번 해제하면 다시 생기지 않는다. */
+export function startTrial(state, now = Date.now()) {
+  if (state.trial?.full) return false;
+  state.trial = { on: true, full: true, setup: state.trial?.on ? state.trial.setup : structuredClone(state.setup) };
+  const have = new Set(state.gear.map(g => g.id));
+  for (const p of PRODUCTS) {
+    if (have.has(p.id)) continue;
+    const sizes = Object.keys(p.sizes ?? {}).map(Number), g = { uid: newId(), id: p.id, finish: p.finishes?.[0]?.id ?? null, size: sizes.length ? (sizes.includes(14) ? 14 : sizes[0]) : null, at: null, paid: null, head: null, demo: true };
     state.gear.push(g);
-    if (!kindOnStage(state, kind).length) putOn(state, g.uid);
+    if (!kindOnStage(state, p.kind).length) putOn(state, g.uid);
   }
+  state.orders = state.orders.filter(o => !o.demo || o.openedAt);
+  for (const o of openOrders(state)) o.rush = true;
+  for (const [n, list] of PARCELS.entries()) state.orders.push({ id: `demo-${n}-${newId()}`, at: now - (7 * 24 - n) * 3600000, items: list.map(([id, finish = null, size = null]) => ({ id, finish, size, head: null, price: 0 })), fee: 0, total: 0, request: REQUESTS[0], canceledAt: null, openedAt: null, told: false, demo: true, rush: true });
   return true;
 }
-/** 택배가 어떻게 오고 어떻게 열리는지 보려고 도착해 있는 상자 셋을 한 번만 둔다: 심벌 2장, 스네어 2개, 헤드 2개. 통장은 건드리지 않는다. */
-const PARCELS = [[['zildjian-kconst-crash'], ['zildjian-kcustom-ride']], [['evans-uv1', null, 14], ['remo-ambassador', null, 14]], [['ludwig-blackbeauty', 'blacknickel'], ['tama-gmaple', 'mappa']]];
-export function startParcels(state, now = Date.now()) {
-  if (state.parcels) return false;
-  state.parcels = true;
-  if (!state.trial?.on) state.trial = { on: true, setup: structuredClone(state.setup) };
-  for (const [n, list] of PARCELS.entries()) state.orders.push({ id: `demo-${n}-${newId()}`, at: now - (6 * 24 - n) * 3600000, items: list.map(([id, finish = null, size = null]) => ({ id, finish, size, head: null, price: 0 })), fee: 0, total: 0, request: REQUESTS[0], canceledAt: null, openedAt: null, told: false, demo: true });
-  return true;
-}
+/** 상자마다 다르게 열린다: 심벌, 헤드, 스네어, 큰 북, 스틱, 작은 것 */
+const PARCELS = [[['zildjian-kconst-crash'], ['zildjian-kcustom-ride']], [['evans-uv1', null, 14], ['remo-ambassador', null, 14]], [['ludwig-blackbeauty', 'blacknickel'], ['tama-gmaple', 'mappa']], [['yamaha-tour-kick', 'candy']], [['vicfirth-5a']], [['lp-228'], ['zildjian-newbeat']]];
 /** 예시만 거두고, 무대에서 치웠던 내 악기는 원래 자리로 돌려놓는다. */
 export function endTrial(state) {
   if (!state.trial?.on) return false;
@@ -355,9 +346,12 @@ export function endTrial(state) {
   state.setup = state.setup.filter(x => !demo.has(x.uid));
   for (const x of state.trial.setup) if (gearOf(state, x.uid) && !poseOf(state, x.uid)) state.setup.push(x);
   state.orders = state.orders.filter(o => !o.demo);
-  state.trial = { on: false };
+  for (const o of openOrders(state)) delete o.rush; // 아직 뜯지 않은 진짜 주문은 원래 배송으로 돌아간다
+  state.trial = { on: false, full: true };
   return true;
 }
+/** 홈에서 한 번에 거둔다: 빌린 악기와 택배, 놀이방의 도구와 재료 */
+export const endAllTrials = state => [endTrial(state), endShedTrial(state)].some(Boolean);
 
 /** 헤드를 갈아 끼운다. 다른 북에 끼워 둔 것이면 거기서 빼 온다. headUid가 null이면 원래 헤드로. */
 export function fitHead(state, drumUid, headUid) {
@@ -424,13 +418,30 @@ export function bill(lines, now = Date.now()) {
 export function placeOrder(state, lines, request = REQUESTS[0], now = Date.now()) {
   const { items, fee, total } = bill(lines, now);
   if (!items.length || balance(state) < total) return null;
-  const order = { id: newId(), at: now, items, fee, total, request, canceledAt: null, openedAt: null, told: false };
+  const order = { id: newId(), at: now, items, fee, total, request, canceledAt: null, openedAt: null, told: false, before: { cart: state.cart, wish: state.wish }, ...(state.trial?.on && { rush: true }) };
   state.orders.push(order);
   state.cart = state.cart.filter(x => !items.some(i => same(i, x)));
   if (items.some(i => i.id === state.wish)) state.wish = null;
   post(state, `order:${order.id}`, -total, `악기점: ${orderName(order)}`, now);
   return order;
 }
+
+export const UNDO_MINUTES = 10;
+/** 방금 한 구매인가. 한 번에 결제하는 대신 이 동안은 없던 일로 할 수 있다. */
+export const canUndo = (order, now = Date.now()) => Boolean(order?.before) && !order.canceledAt && !order.openedAt && now - order.at < UNDO_MINUTES * 60000;
+/** 구매를 없던 일로. 돈과 장바구니와 저축 목표가 그대로 돌아온다. */
+export function undoOrder(state, id, now = Date.now()) {
+  const order = state.orders.find(o => o.id === id);
+  if (!canUndo(order, now)) return false;
+  state.orders = state.orders.filter(o => o !== order);
+  state.ledger = state.ledger.filter(e => e.id !== `order:${id}`);
+  state.cart = [...order.before.cart, ...state.cart.filter(x => !order.before.cart.some(y => same(x, y)))];
+  state.wish ??= order.before.wish;
+  return true;
+}
+
+export const SEEN_MAX = 12;
+export const sawItem = (state, id) => { state.seen = [id, ...state.seen.filter(x => x !== id)].slice(0, SEEN_MAX); };
 
 /** 택배 기사가 가져가기 전까지는 취소하고 모두 돌려받는다. */
 export function cancelOrder(state, id, now = Date.now()) {

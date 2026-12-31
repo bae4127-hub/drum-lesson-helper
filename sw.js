@@ -1,14 +1,16 @@
 // 인터넷이 없어도 열리게 한다. 파일을 바꾸면 VERSION을 올린다.
 // 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
-const VERSION = 'v9';
+const VERSION = 'v10';
 const list = (dir, ext, names) => names.trim().split(/\s+/).map(n => `${dir}/${n}.${ext}`);
 const FILES = [
-  './', 'styles.css', 'collection.css', 'shop.css', 'play.css', 'manifest.webmanifest',
+  './', 'styles.css', 'collection.css', 'shop.css', 'play.css', 'today.css', 'metro.css', 'machine.css', 'manifest.webmanifest',
   ...list('icons', 'png', 'icon-180 icon-192 icon-512 maskable-192 maskable-512'),
-  ...list('src', 'js', `about app articles audio clicks course foley game gear glyphs models motion notate packs pattern persist pitch play/goods play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints room sequencer shapes shelf shop store themes time transcript ui/bank ui/compose ui/diary ui/dom ui/drums ui/editor ui/hands ui/install ui/lcd ui/learn ui/lessons ui/metro ui/nav ui/omuel ui/play ui/playlist ui/room ui/score ui/shop ui/stage ui/store ui/themes ui/today ui/train ui/tuner ui/unbox`),
-  'lib/three.js', 'lib/marks.js', 'lib/physics.js', 'lib/arms/arms.js', 'lib/arms/arms.bin', 'lib/arms/grips.js', ...list('fonts', 'woff2', 'numbers sentence'),
+  ...list('src', 'js', `about app articles audio clicks course foley game gear glyphs ledger models notate packs pattern persist pitch play/goods play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints room sequencer shapes shelf shop steps store themes time transcript ui/bank ui/compose ui/courier ui/diary ui/dom ui/drums ui/editor ui/install ui/lcd ui/learn ui/lessons ui/log ui/machine ui/metro ui/nav ui/omuel ui/play ui/room ui/score ui/shop ui/stage ui/store ui/struck ui/themes ui/today ui/tuner ui/unbox ui/views ui/wheel`),
+  'lib/three.js', 'lib/marks.js', 'lib/physics.js', 'fonts/suit.woff2',
   ...list('img', 'webp', `dial stick`),
-  ...list('img/shop', 'webp', `agop-ion-china agop-trad-dark agop-trad-splash agop-xist-crash agop-xist-dark-ride agop-xist-hat aquarian-hi-energy
+  ...list('img/shop', 'webp', `box-big box-cube box-flat box-long box-slip box-small story-acryl story-beauty story-brass story-burl story-copper
+    story-dark story-edge story-heads story-lathe story-ozone story-set story-sticks story-vintage story-walnut
+    agop-ion-china agop-trad-dark agop-trad-splash agop-xist-crash agop-xist-dark-ride agop-xist-hat aquarian-hi-energy
     aquarian-superkick dw-collectors-natural dw-performance-floor-walnut dw-performance-kick-walnut
     dw-performance-tom-walnut evans-ec2s evans-emad evans-emad2 evans-g1 evans-g2 evans-hddry evans-hydraulic-blue
     evans-uv1 gretsch-brooklyn-blackmetallic gretsch-brooklyn-floor-walnut gretsch-brooklyn-kick-walnut
@@ -38,16 +40,16 @@ const FILES = [
     zildjian-acustom-ride zildjian-acustom-splash zildjian-k-china zildjian-k-const zildjian-k-dark zildjian-kconst-crash
     zildjian-kcustom-ride zildjian-kcustom-splash zildjian-ksweet-crash zildjian-ksweet-hat zildjian-newbeat
     zildjian-s-china zildjian-s-crash zildjian-s-hat zildjian-s-splash`), 'img/photo/evans-ec2s.webp',
-  'room/room.bin', ...list('room', 'webp', 'floor light-cymbal light-drums light-head light-small light-snare rug wall wood'),
-  ...list('sounds', 'wav', `agogo-hi agogo-lo bell-0 bell-1 bongo-hi bongo-lo buzz-0 buzz-1 clave-hi clave-lo
-    cowbell-0 cowbell-1 crash-0 crash-1 cross-0 cross-1 ghost-l0 ghost-l1 ghost-r0 ghost-r1
-    half-0 half-1 hihat-0 hihat-1 hihat-2 hihat-3 hihat-open kick-0 kick-1 kick-2
-    loud-l0 loud-l1 pedal-0 pedal-1 ride-0 ride-1 ride-2 rim-hi rim-lo rimshot-0
-    rimshot-1 shaker-hi shaker-lo snare-0 snare-1 snare-2 snare-soft-0 snare-soft-1 stick-hi stick-lo
-    tamb-hi tamb-lo tap-l0 tap-l1 tap-r0 tap-r1 tom1-0 tom1-1 tom2-0 tom2-1
-    tri-hi tri-lo voice-1 voice-10 voice-11 voice-12 voice-2 voice-3 voice-4 voice-5
-    voice-6 voice-7 voice-8 voice-9 voice-a voice-and voice-e voice-let voice-trip wood-hi
-    wood-lo`),
+  'room/room.bin', ...list('room', 'webp', 'floor light-cymbal light-drums light-head light-snare rug wall wood'),
+  ...list('sounds', 'wav', `bell-0a buzz-0a china-0a cowbell-0a cowbell-0b crash-1a cross-0a floor-1a half-1a hat-1a kick-1a open-1a pedal-0a
+    ride-1a rimshot-0b snare-0a snare-2a snare-4a splash-0a tom-1a`),
+  ...list('sounds', 'flac', `bell-0b bell-0c buzz-0b buzz-0c china-0b china-0c cowbell-0c cowbell-0d crash-0a crash-0b crash-0c crash-1b crash-1c
+    cross-0b cross-0c floor-0a floor-0b floor-0c floor-1b floor-1c floor-2a floor-2b floor-2c half-0a half-0b half-0c
+    half-1b half-1c hat-0a hat-0b hat-0c hat-0d hat-1b hat-1c hat-1d hat-2a hat-2b hat-2c hat-2d kick-0a kick-0b kick-0c
+    kick-1b kick-1c kick-2a kick-2b kick-2c open-0a open-0b open-0c open-1b open-1c pedal-0b pedal-0c pedal-0d ride-0a
+    ride-0b ride-0c ride-1b ride-1c ride-2a ride-2b ride-2c rimshot-0a rimshot-0c snare-0b snare-0c snare-0d snare-1a
+    snare-1b snare-1c snare-1d snare-2b snare-2c snare-2d snare-3a snare-3b snare-3c snare-3d snare-4b snare-4c snare-4d
+    splash-0b splash-0c tom-0a tom-0b tom-0c tom-1b tom-1c tom-2a tom-2b tom-2c`),
 ];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

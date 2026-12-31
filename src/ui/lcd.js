@@ -1,10 +1,10 @@
 // 메트로놈 위쪽의 액정 화면: 빠르기, 박자표, 나누기, 박마다 세기, 폴리리듬 고리, 진자
-import { h, s } from './dom.js';
+import { h, s, calm } from './dom.js';
 import { drawScore } from './score.js';
 import { strokes } from '../pattern.js';
 import { cellsOf, tempoName } from '../sequencer.js';
 
-export const LEVELS = ['쉼', '약하게', '보통', '세게'];
+export const LEVELS = ['쉼', '약', '중', '강'];
 
 /** 한 박을 나누는 모양. notes는 pattern.js의 표기법 */
 export const CELLS = [
@@ -41,27 +41,27 @@ export function digits(text, cls = '') {
   return s('svg', { viewBox: `0 0 ${x} 37`, class: `digits ${cls}`, 'aria-hidden': 'true' }, parts);
 }
 
-export function lcd(app, { edit = true, onbeat, ontempo } = {}) {
+/** onbeat가 있으면 빠르기와 박자표까지 보인다. info는 액정 맨 위 한 줄에 놓을 것 */
+export function lcd(app, { onbeat, info } = {}) {
   const r = () => app.state.rhythm;
   const bars = h('div', { class: 'bars', role: 'group', 'aria-label': '박마다 세기' });
-  const bpm = h('b', { class: 'bpm sr' }), word = h('span', { class: 'word' }), big = h('span', { class: 'big' });
-  const status = h('span', { class: 'status' }, 'BPM'), sign = h('span'), cell = h('span', { class: 'cell' }), song = h('span', { class: 'song' });
+  const word = h('span', { class: 'word' }), tempo = h('button', { class: 'read big' });
+  const status = h('span', { class: 'status' }, 'BPM'), sign = h('button', { class: 'read', onclick: onbeat }), cell = h('button', { class: 'read cell', onclick: onbeat });
   const ball = h('i'), pendulum = h('div', { class: 'pendulum', 'aria-hidden': 'true' }, ball), ring = h('div', { class: 'ring' });
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let side = 0, dots = [], bpmShown = null;
 
   const drawBars = () => bars.replaceChildren(...r().accents.map((lv, i) =>
-    h(edit ? 'button' : 'div', { 'data-level': lv, 'aria-label': `${i + 1}박 ${LEVELS[lv]}`, onclick: edit && (() => {
+    h('button', { 'data-level': lv, 'aria-label': `${i + 1}박 ${LEVELS[lv]}`, onclick: () => {
       app.setRhythm({ accents: r().accents.map((a, j) => (j === i ? (a + 3) % 4 : a)) });
       drawBars();
       bars.children[i].focus();
-    }) }, h('i'), h('i'), h('i'))));
+    } }, h('i'), h('i'), h('i'))));
 
   function drawBpm() {
     if (bpmShown === r().bpm) return;
     bpmShown = r().bpm;
-    bpm.textContent = bpmShown;
-    big.replaceChildren(digits(String(bpmShown).padStart(3, ' ')));
+    tempo.setAttribute('aria-label', `빠르기 ${bpmShown}`);
+    tempo.replaceChildren(digits(String(bpmShown).padStart(3, ' ')));
     word.textContent = tempoName(bpmShown);
   }
   /** 폴리리듬: 바깥 점이 박, 안쪽 점이 두 번째 줄 */
@@ -74,23 +74,18 @@ export function lcd(app, { edit = true, onbeat, ontempo } = {}) {
     ring.replaceChildren(s('svg', { viewBox: '0 0 100 100', role: 'img', 'aria-label': `폴리리듬 ${poly.beats}:${beats}` }, s('circle', { cx: 50, cy: 50, r: 42 }), s('circle', { cx: 50, cy: 50, r: 25 }), dots));
   }
   function draw() {
-    const c = r(), name = app.state.presets.find(p => p.id === app.practice.songId)?.name;
+    const c = r();
     drawBars(); drawBpm(); drawRing();
-    sign.replaceChildren(digits(`${c.beats}/${c.den}`));
-    cell.replaceChildren(noteIcon(cellOf(c)));
-    song.textContent = name ?? '';
+    sign.replaceChildren(digits(`${c.beats}/${c.den}`)); sign.setAttribute('aria-label', `박자 ${c.beats}/${c.den}`);
+    cell.replaceChildren(noteIcon(cellOf(c))); cell.setAttribute('aria-label', `나누기 ${cellOf(c).name}`);
   }
   draw();
 
-  const tag = (label, body, onclick, name) => h(edit && onclick ? 'button' : 'div', { class: 'read', 'aria-label': edit && onclick ? name : null, onclick }, h('small', {}, label), body);
-  const el = h('div', { class: 'lcd' },
-    h('div', { class: 'reads' },
-      tag('빠르기', [bpm, big], ontempo, '빠르기 직접 적기'),
-      h('div', { class: 'mid' }, word, status, song),
-      tag('박자', sign, onbeat, '박자표 바꾸기'), tag('나누기', cell, onbeat, '나누기 바꾸기')),
+  const el = h('div', { class: 'lcd' }, info,
+    onbeat && h('div', { class: 'reads' }, tempo, h('div', { class: 'mid' }, word, status), sign, cell),
     h('div', { class: 'grid2' }, bars, ring), pendulum);
 
-  return { el, draw, drawBpm, status, beat(ev) {
+  return { el, draw, drawBpm, tempo, beat(ev) {
     if (ev.poly !== undefined) {
       dots[1]?.forEach((d, i) => d.classList.toggle('on', i === ev.poly));
       return;
@@ -98,10 +93,10 @@ export function lcd(app, { edit = true, onbeat, ontempo } = {}) {
     if (ev.sub) return;
     [...bars.children].forEach((b, i) => { b.classList.toggle('on', i === ev.beat); b.classList.toggle('mute', ev.silent); });
     dots[0]?.forEach((d, i) => d.classList.toggle('on', i === ev.beat));
-    status.textContent = ev.counting ? '준비' : ev.silent ? '속으로 세기' : `${ev.bar + 1}마디`;
+    status.textContent = ev.counting ? '예비박' : ev.silent ? '묵음' : 'BPM';
     side = 1 - side; // 진자는 한 박에 한 번 반대편에 닿는다
-    const room = pendulum.clientWidth - ball.offsetWidth, [a, b] = side ? [0, room] : [room, 0];
-    ball.animate([{ transform: `translateX(${a}px)` }, { transform: `translateX(${b}px)` }], { duration: 60000 / ev.bpm, easing: calm.matches ? 'steps(1)' : 'ease-in-out', fill: 'forwards' });
+    const ends = ['none', 'translateX(calc(100% - 30px))'], [a, b] = side ? ends : ends.reverse(); // 치는 중에 화면을 돌려도 맞게 비율로 옮긴다
+    ball.animate([{ transform: a }, { transform: b }], { duration: 60000 / ev.bpm, easing: calm() ? 'steps(1)' : 'ease-in-out', fill: 'forwards' });
   }, stop() {
     status.textContent = 'BPM';
     for (const b of bars.children) b.classList.remove('on', 'mute');

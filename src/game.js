@@ -11,12 +11,5 @@ export const won = n => `${n.toLocaleString('ko-KR')}원`;
 /** 이만큼 연습한 값. 10원 아래는 버린다. */
 export const payFor = seconds => Math.floor(HOURLY * seconds / 3600 / 10) * 10;
 
-/** 큰 돈부터 채운 지폐와 동전의 수 */
-export function notesOf(amount) {
-  const out = {};
-  for (const v of [50000, 10000, 5000, 1000, 500, 100, 50, 10]) { out[v] = Math.floor(Math.max(0, amount) / v); amount -= out[v] * v; }
-  return out;
-}
-
 /** 앱 색. 전에 드럼 색으로 산 것은 그대로 쓸 수 있다. */
 export const SKINS = [{ id: 'march', name: '파랑' }, { id: 'maple', name: '메이플' }, { id: 'oyster', name: '오이스터' }, { id: 'ruby', name: '루비' }, { id: 'gold', name: '골드' }];

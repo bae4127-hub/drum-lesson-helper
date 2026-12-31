@@ -104,7 +104,7 @@ export class Kit {
   add(geo, material, local) {
     if (local) geo.applyMatrix4(local);
     geo.applyMatrix4(this.m);
-    if (geo.index) geo = geo.toNonIndexed();
+    if (!geo.index) geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i)); // 꼭짓점을 나눠 써야 메모리와 그리는 일이 준다
     for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
     if (!this.parts.has(material)) this.parts.set(material, []);
     this.parts.get(material).push(geo);
@@ -272,10 +272,10 @@ export function halves(o) {
   const top = new T.Group(), low = new T.Group();
   o.updateMatrixWorld(true);
   for (const m of [...o.children]) {
-    const pos = m.geometry?.attributes.position, n = pos?.count ?? 0, mean = (a, b) => { let y = 0; for (let i = a; i < b; i += 7) y += pos.getY(i); return y / Math.max(1, (b - a) / 7); };
+    const pos = m.geometry?.attributes.position, idx = m.geometry?.index, n = pos?.count ?? 0, mean = (a, b) => { let y = 0; for (let i = a; i < b; i += 7) y += pos.getY(i); return y / Math.max(1, (b - a) / 7); };
     if (!n) { low.add(m); continue; }
-    if (n % 6 || m.geometry.index || mean(0, n / 2) - mean(n / 2, n) < .008) { (mean(0, n) > 0 ? top : low).add(m); continue; }
-    if (!cut.has(m.geometry)) cut.set(m.geometry, [0, 1].map(i => { const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(m.geometry.attributes)) g.setAttribute(k, a); g.setDrawRange(i * n / 2, n / 2); return g; }));
+    if (n % 2 || !idx || idx.count % 6 || mean(0, n / 2) - mean(n / 2, n) < .008) { (mean(0, n) > 0 ? top : low).add(m); continue; }
+    if (!cut.has(m.geometry)) cut.set(m.geometry, [0, 1].map(i => { const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(m.geometry.attributes)) g.setAttribute(k, a); g.setIndex(idx); g.setDrawRange(i * idx.count / 2, idx.count / 2); return g; }));
     [top, low].forEach((half, i) => half.add(new T.Mesh(cut.get(m.geometry)[i], m.material)));
   }
   return [top, low];

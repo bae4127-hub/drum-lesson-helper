@@ -37,13 +37,12 @@ const GROUP = { metal: '녹이는 쇠', disc: '원판', wood: '무늬목', log: 
 export function storePage(app) {
   const { state } = app, tab = app.page.tab ?? 'tool', list = TABS.find(t => t[0] === tab)[2];
   const have = g => (isTool(g) ? !state.shed.trial && S.hasTool(state, g.id) : !state.shed.trial && S.stockOf(state, g.id) > 0);
-  const note = g => (isTool(g) ? (have(g) ? '있어' : won(g.price)) : g.price ? won(g.price) : '기본');
+  const note = g => (isTool(g) ? (have(g) ? '보유' : won(g.price)) : g.price ? won(g.price) : '기본');
   const row = g => h('li', {}, h('button', { class: 'line store-row', onclick: () => open(app, g) }, picture(g), h('span', { class: 'what' }, g.name, !isTool(g) && have(g) && h('small', {}, `${S.stockOf(state, g.id)}개 남음`)), h('span', { class: 'value' }, g.price || !state.shed.trial ? note(g) : '기본')));
   const kinds = [...new Set(list.map(g => g.kind))];
   const el = h('div', { class: 'page store' }, head(app, '철물점'),
     h('p', { class: 'store-money' }, won(S.balance(state))),
-    state.shed.trial && h('div', { class: 'trial' }, h('span', {}, '지금은 모두 쓸 수 있어'), h('button', { class: 'btn quiet', onclick: () => release(app) }, '임시 해제')),
-    h('nav', { class: 'shop-tabs', 'aria-label': '종류' }, TABS.map(([id, name]) => h('button', { 'aria-current': id === tab ? 'true' : null, onclick: () => app.go('play', { name: 'store', tab: id }) }, name))),
+    h('nav', { class: 'store-tabs', 'aria-label': '종류' }, TABS.map(([id, name]) => h('button', { 'aria-current': id === tab ? 'true' : null, onclick: () => app.go('play', { name: 'store', tab: id }) }, name))),
     kinds.map(k => h('section', {}, h('h2', { class: 'store-kind' }, KINDS[k] ?? GROUP[k]), h('ul', { class: 'lines' }, list.filter(g => g.kind === k).map(row)))));
   const api = { draw() {}, free() {} }; takeOver(api);
   const see = new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting && e.target.wait) { e.target.wait = false; see.unobserve(e.target); queue.push(e.target); } work(); }, { rootMargin: '300px' }), queue = []; let busy = false;
@@ -54,18 +53,14 @@ export function storePage(app) {
   app.leave = () => S.stampBench(state); app.resume = () => { S.enterBench(state); app.save(); }; return el;
 }
 
-function release(app) {
-  sheet('임시 해제', close => [h('p', {}, '기본 도구와 허름한 재료만 남아. 산 것과 작업대에 놓인 것은 그대로야.'), h('button', { class: 'btn primary', onclick: () => { S.endShedTrial(app.state); app.save(); close(); app.render(); } }, '해제하기')]);
-}
-
 function open(app, g) {
   const { state } = app, owned = isTool(g) && !g.price || state.shed.tools.includes(g.id), many = !isTool(g) && g.price > 0; let n = 1;
   sheet(g.name, close => {
     const pic = picture(g, 'store-big'), cost = h('p', { class: 'figure store-cost' }), buy = h('button', { class: 'btn primary', onclick: () => {
-      if (!S.buyGoods(state, g.id, n)) return; app.save(); close(); app.render(); toast(many ? `${g.name} ${n}개를 샀어.` : `${g.name}, 이제 네 거야.`);
+      if (!S.buyGoods(state, g.id, n)) return; app.save(); close(); app.render(); toast(many ? `${g.name} ${n}개 구매 완료` : `${g.name} 구매 완료`);
     } }, '사기');
-    const count = () => { const sum = g.price * n, short = sum - S.balance(state); cost.textContent = won(sum); buy.disabled = short > 0; buy.textContent = short > 0 ? `${won(short)} 모자라` : '사기'; }; count(); if (pic.wait) pic.draw();
+    const count = () => { const sum = g.price * n, short = sum - S.balance(state); cost.textContent = won(sum); buy.disabled = short > 0; buy.textContent = short > 0 ? `${won(short)} 부족` : '사기'; }; count(); if (pic.wait) pic.draw();
     return [pic, h('p', {}, g.say), many && stepper('개수', 1, { min: 1, max: 20, unit: '개', onchange: v => { n = v; count(); } }),
-      owned ? h('p', { class: 'sub' }, g.price ? '가지고 있어.' : '처음부터 있는 도구야.') : g.price ? [cost, buy] : h('p', { class: 'sub' }, '초기화할 때마다 조금씩 다시 채워져.')];
+      owned ? h('p', { class: 'sub' }, g.price ? '보유 중' : '기본 도구') : g.price ? [cost, buy] : h('p', { class: 'sub' }, '초기화 때마다 조금씩 보충')];
   });
 }

@@ -1,64 +1,61 @@
 // 드럼 소리는 실제 드럼을 녹음한 것이다(sounds/출처.md). 전자음 두 가지만 합성한다.
-let ctx = null, master = null, loading = null;
+let ctx = null, master = null, loading = null, more = null;
 const buffers = {};
+const RATE = 48000; // 아이폰이 소리를 내는 빠르기. 여기에 맞춰 풀어 두면 치는 순간 다시 계산하지 않아 높은 소리가 흐려지지 않는다
 
-/** 같은 악기를 여러 번 친 녹음을 돌려 써서 기계처럼 들리지 않게 한다. */
-const TAKES = {
-  kick: ['kick-0', 'kick-1', 'kick-2'],
-  snare: ['snare-0', 'snare-1', 'snare-2'],
-  'snare-soft': ['snare-soft-0', 'snare-soft-1'],
-  hihat: ['hihat-0', 'hihat-1', 'hihat-2', 'hihat-3'],
-  crash: ['crash-0', 'crash-1'],
-  ride: ['ride-0', 'ride-1', 'ride-2'],
-  tom1: ['tom1-0', 'tom1-1'],
-  tom2: ['tom2-0', 'tom2-1'],
-  cowbell: ['cowbell-0', 'cowbell-1'],
-  splash: ['crash-0', 'crash-1'], china: ['crash-1', 'crash-0'], // 녹음이 없어서 크래시를 높이고 줄여 쓴다
-  // 주법. 왼손은 북의 다른 자리를 친 녹음이라 두 손의 소리가 조금 다르다.
-  'ghost-R': ['ghost-r0', 'ghost-r1'], 'ghost-L': ['ghost-l0', 'ghost-l1'],
-  'tap-R': ['tap-r0', 'tap-r1'], 'tap-L': ['tap-l0', 'tap-l1'],
-  'loud-L': ['loud-l0', 'loud-l1'],
-  buzz: ['buzz-0', 'buzz-1'], cross: ['cross-0', 'cross-1'], rimshot: ['rimshot-0', 'rimshot-1'],
-  pedal: ['pedal-0', 'pedal-1'], half: ['half-0', 'half-1'], open: ['hihat-open'], bell: ['bell-0', 'bell-1'],
+/**
+ * 악기마다 세기를 나눠 여러 번 친 녹음. up: 다음 켜로 넘어가는 세기, takes: 켜마다 녹음 수, level: 가장 세게 쳤을 때의 크기(dB),
+ * lane: 소리가 모이는 길, pan: 내 악기가 없을 때의 자리. 파일 이름은 이름-켜 번호-녹음(kick-1a)이다.
+ */
+const KIT = {
+  kick: { up: [.42, .86], takes: 3, level: 0, lane: 'low' },
+  snare: { up: [.29, .46, .7, .93], takes: 4, level: -2, lane: 'snare', pan: -.08 },
+  cross: { takes: 3, level: -.5, lane: 'snare', pan: -.08 },
+  rimshot: { takes: 3, level: -2.4, lane: 'snare', pan: -.08 },
+  buzz: { takes: 3, level: -1.5, lane: 'snare', pan: -.08 },
+  tom: { up: [.42, .8], takes: 3, level: -4.5, lane: 'tom', pan: -.05 },
+  floor: { up: [.42, .8], takes: 3, level: -4.5, lane: 'tom', pan: .28 },
+  hat: { up: [.4, .8], takes: 4, level: -14.5, lane: 'metal', pan: -.36 },
+  half: { up: [.7], takes: 3, level: -15.5, lane: 'metal', pan: -.36 },
+  open: { up: [.7], takes: 3, level: -13.5, lane: 'metal', pan: -.36 },
+  pedal: { takes: 4, level: -12, lane: 'metal', pan: -.36 },
+  ride: { up: [.4, .8], takes: 3, level: -4.5, lane: 'metal', pan: .36 },
+  bell: { takes: 3, level: -8.5, lane: 'metal', pan: .36 },
+  crash: { up: [.75], takes: 3, level: -8.5, lane: 'metal', pan: -.25 },
+  splash: { takes: 3, level: -9, lane: 'metal', pan: 0 },
+  china: { takes: 3, level: -10.5, lane: 'metal', pan: .4 },
+  cowbell: { takes: 4, level: -8.5, lane: 'metal', pan: .1 },
 };
+const PART = { hihat: 'hat', tom1: 'tom', tom2: 'floor' }; // 악보에서 쓰는 이름과 다른 것
+const ART = { snare: ['cross', 'rimshot', 'buzz'], hihat: ['half', 'open'], ride: ['bell'] };
+const name = (key, layer, i) => `${key}-${layer}${'abcd'[i]}`;
+/** 소리마다 하나씩은 먼저(wav), 나머지는 뒤에서 여섯 개씩(flac) 불러온다. */
+const FIRST = 'kick-1a snare-0a snare-2a snare-4a cross-0a rimshot-0b buzz-0a hat-1a half-1a open-1a pedal-0a ride-1a bell-0a crash-1a splash-0a china-0a tom-1a floor-1a cowbell-0a cowbell-0b'.split(' ');
+const REST = Object.entries(KIT).flatMap(([key, k]) => Array.from({ length: (k.up?.length ?? 0) + 1 }, (_, l) => Array.from({ length: k.takes }, (_, i) => name(key, l, i)))).flat().filter(n => !FIRST.includes(n));
+
 /** 메트로놈 소리: [강박, 나머지]. 숫자는 재생 속도(음높이). */
 const CLICKS = {
-  stick: { name: '크로스 스틱', hi: ['stick-hi', 1], lo: ['stick-lo', 1] },
-  wood: { name: '우드블록', hi: ['wood-hi', 1.12], lo: ['wood-lo', 0.9] },
-  clave: { name: '클라베', hi: ['clave-hi', 1.1], lo: ['clave-lo', 0.88] },
-  cowbell: { name: '카우벨', hi: ['cowbell-0', 1.12], lo: ['cowbell-1', 0.92], len: 0.3 },
-  rim: { name: '림샷', hi: ['rim-hi', 1], lo: ['rim-lo', 1] },
-  hihat: { name: '하이햇', hi: ['hihat-open', 1], lo: ['hihat-1', 1], len: 0.24, gain: 1.7 },
-  shaker: { name: '셰이커', hi: ['shaker-hi', 1], lo: ['shaker-lo', 1] },
-  drums: { name: '킥과 스네어', hi: ['kick-0', 1], lo: ['snare-0', 1] },
-  agogo: { name: '아고고', hi: ['agogo-hi', 1], lo: ['agogo-lo', 1] },
-  bongo: { name: '봉고', hi: ['bongo-hi', 1], lo: ['bongo-lo', 1] },
-  triangle: { name: '트라이앵글', hi: ['tri-hi', 1], lo: ['tri-lo', 1] },
-  tambourine: { name: '탬버린', hi: ['tamb-hi', 1], lo: ['tamb-lo', 1] },
-  voice: { name: '숫자 세기', voice: true },
   beep: { name: '전자음', tone: [1500, 1000, 'square', 0.35] },
   pulse: { name: '낮은 전자음', tone: [660, 440, 'triangle', 1] },
+  cowbell: { name: '카우벨', hi: ['cowbell-0a', 1.12], lo: ['cowbell-0b', 0.92], len: 0.3 },
 };
-/** 드러머가 세는 말: 원-이-앤-어, 원-트립-렛 */
-const SAY = { 2: ['', 'and'], 3: ['', 'trip', 'let'], 4: ['', 'e', 'and', 'a'] };
-const VOICES = [...Array.from({ length: 12 }, (_, i) => `voice-${i + 1}`), 'voice-e', 'voice-and', 'voice-a', 'voice-trip', 'voice-let'];
 export const CLICK_LIST = Object.entries(CLICKS).map(([id, c]) => ({ id, name: c.name }));
-export const SOUND_FILES = [...new Set([...Object.values(TAKES).flat(), ...Object.values(CLICKS).flatMap(c => (c.hi ? [c.hi[0], c.lo[0]] : [])), ...VOICES])];
 
 export const now = () => ctx.currentTime;
 export const context = () => ctx;
 export const speaker = () => master;
 
+const open = (list, ext) => Promise.all(list.map(async n => {
+  const res = await fetch(`sounds/${n}.${ext}`);
+  if (!res.ok) throw new Error(`소리 파일 없음: ${n}`);
+  buffers[n] = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, RATE).decodeAudioData(await res.arrayBuffer());
+}));
+const rest = async () => { for (const left = [...REST]; left.length;) await open(left.splice(0, 6), 'flac'); };
 /** 화면을 열 때 미리 불러 둔다. 실패하면 다음에 다시 시도한다. */
 export function loadSounds() {
-  return loading ??= (async () => {
-    const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 44100);
-    await Promise.all(SOUND_FILES.map(async name => {
-      const res = await fetch(`sounds/${name}.wav`);
-      if (!res.ok) throw new Error(`소리 파일 없음: ${name}`);
-      buffers[name] = await decoder.decodeAudioData(await res.arrayBuffer());
-    }));
-  })().catch(err => { loading = null; throw err; });
+  loading ??= open(FIRST, 'wav').catch(err => { loading = null; throw err; });
+  loading.then(() => { more ??= rest().catch(() => {}); }, () => {}); // flac을 못 푸는 기기에서는 먼저 온 것만으로 친다
+  return loading;
 }
 
 /** 반드시 손으로 누른 순간에 불러야 아이폰에서 소리가 난다. */
@@ -67,36 +64,77 @@ export async function unlock() {
     // 무음 스위치를 켜 두어도 메트로놈은 들리게 한다(지원하는 아이폰에서만).
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 미지원 */ }
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    master = ctx.createDynamicsCompressor();
-    master.threshold.value = -6;
-    master.ratio.value = 5;
-    master.attack.value = 0.003;
-    master.release.value = 0.1;
-    master.connect(ctx.destination);
+    desk();
   }
   if (ctx.state !== 'running') await ctx.resume();
   await loadSounds();
 }
 
-/** bright·body는 높은 소리와 낮은 소리를 키우는 정도(dB), pan은 왼쪽 -1에서 오른쪽 1 */
-function sample(out, name, t, gain, { rate = 1, len = 0, bright = 0, body = 0, pan = 0 } = {}) {
-  const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buffers[name];
-  src.playbackRate.value = rate;
-  g.gain.setValueAtTime(gain, t);
-  if (len) { g.gain.setValueAtTime(gain, t + len * 0.6); g.gain.linearRampToValueAtTime(0, t + len); }
-  let end = src.connect(g);
-  for (const [type, frequency, amount] of [['highshelf', 3500, bright], ['lowshelf', 300, body]]) {
+// ── 소리가 지나는 길 ──────────────────────────────────
+const amp = (gain, to) => { const g = ctx.createGain(); g.gain.value = gain; if (to) g.connect(to); return g; };
+/** 드럼마다 방울림을 보내는 양. 킥은 단단하게, 북은 넓게 */
+const ROOM = { low: .08, snare: .3, tom: .34, metal: .12 };
+const HOLD = .006; // 누르는 장치가 소리를 늦추는 시간. 박자 소리도 똑같이 늦춰야 둘이 어긋나지 않는다
+/**
+ * 드럼은 길마다 모아 방에 조금 울리고 함께 살짝 누른다. 박자 소리와 놀이방 소리는 누르지도 울리지도 않고 곧장 나간다.
+ * 맨 끝에서 봉우리만 둥글려 아무리 겹쳐 쳐도 깨지지 않는다. 울림을 셈하는 장치는 하나뿐이다.
+ */
+function desk() {
+  const top = 4, curve = new Float32Array(8193).map((_, i) => { const x = (i / 4096 - 1) * top, a = Math.abs(x); return a < .62 ? x : Math.sign(x) * (.62 + .36 * Math.tanh((a - .62) / .36)); });
+  const round = ctx.createWaveShaper(); round.curve = curve; round.connect(ctx.destination);
+  const end = amp(1 / top, round), wait = ctx.createDelay(.05), glue = ctx.createDynamicsCompressor(), room = ctx.createConvolver();
+  wait.delayTime.value = HOLD; wait.connect(end);
+  glue.threshold.value = -27; glue.knee.value = 12; glue.ratio.value = 3; glue.attack.value = .012; glue.release.value = .13;
+  glue.connect(amp(1.3, end));
+  room.normalize = false; room.buffer = hall(); room.connect(glue);
+  master = amp(1, wait);
+  master.kit = {};
+  for (const [id, send] of Object.entries(ROOM)) { const lane = master.kit[id] = amp(1, glue); lane.connect(amp(send, room)); }
+}
+/** 나무 벽의 작은 방. 처음 몇 번은 벽에 부딪힌 소리가 따로 들리고, 그 뒤로는 높은 소리부터 사라진다. */
+function hall() {
+  const sr = ctx.sampleRate, n = Math.round(sr * 1.1), out = ctx.createBuffer(2, n, sr);
+  let seed = 20261231; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647 * 2 - 1;
+  for (let c = 0; c < 2; c++) {
+    const d = new Float32Array(n);
+    for (let k = 0; k < 9; k++) d[Math.round(sr * (.004 + .0046 * k * (1 + .13 * rnd())))] += .5 * .82 ** k * Math.sign(rnd());
+    let low = 0, base = 0, sum = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, cut = 1 - Math.exp(-2 * Math.PI * (1800 + 7200 * Math.exp(-t / .16)) / sr), late = t < .012 ? 0 : Math.min(1, (t - .012) / .02) * Math.exp(-t / .17);
+      low += (d[i] + rnd() * .16 * late - low) * cut;
+      base += (low - base) * (2 * Math.PI * 190 / sr); // 낮은 소리는 울리지 않아야 킥이 흐려지지 않는다
+      d[i] = (low - base) * (i > n - sr * .1 ? (n - i) / (sr * .1) : 1); sum += d[i] ** 2;
+    }
+    const k = 1 / Math.sqrt(sum); out.copyToChannel(d.map(v => v * k), c);
+  }
+  return out;
+}
+/** 음색(높은 소리와 낮은 소리의 dB, 자리)은 칠 때마다 만들지 않고 길마다 한 번만 만들어 함께 쓴다. */
+function strip(lane, { bright = 0, body = 0, pan = 0 }) {
+  const key = `${bright.toFixed(1)}|${body.toFixed(1)}|${pan.toFixed(2)}`, kept = lane.strips ??= new Map();
+  if (kept.has(key)) return kept.get(key);
+  let into = lane;
+  if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(into); into = p; }
+  for (const [type, frequency, amount] of [['lowshelf', 300, body], ['highshelf', 3500, bright]]) {
     if (!amount) continue;
     const eq = ctx.createBiquadFilter();
-    eq.type = type; eq.frequency.value = frequency; eq.gain.value = amount;
-    end = end.connect(eq);
+    eq.type = type; eq.frequency.value = frequency; eq.gain.value = amount; eq.connect(into); into = eq;
   }
-  if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
-  end.connect(out);
-  src.start(t);
-  if (len) src.stop(t + len);
-  return () => { const at = ctx.currentTime; g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0, at, .028); src.stop(at + .25); }; // 울리는 것을 손으로 잡는다
+  kept.set(key, into);
+  return into;
+}
+
+// ── 치기 ──────────────────────────────────────────────
+/** 녹음 하나를 낸다. len은 울림의 길이(초). 울림을 잡는 함수를 돌려준다: (언제, 얼마나 빨리) */
+function sample(out, id, t, gain, { rate = 1, len = 0, ...tone } = {}) {
+  const src = ctx.createBufferSource(), g = ctx.createGain(), at = Math.round(Math.max(t, ctx.currentTime) * ctx.sampleRate) / ctx.sampleRate; // 표본 사이에서 시작하면 높은 소리가 무뎌진다
+  src.buffer = buffers[id];
+  src.playbackRate.value = rate;
+  g.gain.setValueAtTime(gain, at);
+  src.connect(g).connect(strip(out, tone));
+  src.start(at);
+  if (len) { g.gain.setTargetAtTime(0, at + len * .4, len * .22); src.stop(at + len * 1.8); }
+  return (when = ctx.currentTime, quick = .028) => { const w = Math.max(when, at); g.gain.cancelScheduledValues(w); g.gain.setTargetAtTime(0, w, quick); src.stop(w + quick * 9); };
 }
 
 function tone(out, t, f, type, gain) {
@@ -111,44 +149,37 @@ function tone(out, t, f, type, gain) {
 }
 
 const LEVEL_GAIN = [0, 0.3, 0.62, 1];
-/** ev가 있으면 몇 번째 박인지 목소리로 셀 수 있다. */
-export function click(out, id, t, level, volume, ev = { beat: 0, sub: 0, of: 1 }) {
-  const c = CLICKS[id] ?? CLICKS.stick, gain = LEVEL_GAIN[level] * volume, hi = level === 3;
+export function click(out, id, t, level, volume) {
+  const c = CLICKS[id] ?? CLICKS.beep, gain = LEVEL_GAIN[level] * volume, hi = level === 3;
   if (c.tone) return tone(out, t, c.tone[hi ? 0 : 1], c.tone[2], gain * c.tone[3]);
-  if (c.voice) {
-    const name = ev.sub ? SAY[ev.of]?.[ev.sub] && `voice-${SAY[ev.of][ev.sub]}` : `voice-${ev.beat + 1}`;
-    if (!name) return sample(out, 'stick-lo', t, gain); // 다섯잇단처럼 세는 말이 없으면 스틱 소리
-    return sample(out, name, Math.max(ctx.currentTime, t - 0.05), Math.min(1, gain * 1.3)); // 녹음은 0.05초에 말이 터진다
+  const [file, rate] = hi ? c.hi : c.lo;
+  sample(out, file, t, gain * .5, { rate, len: c.len });
+}
+
+const last = {};
+/** 세기에 맞는 켜에서 바로 앞과 다른 녹음을 고른다. 아직 안 왔으면 가까운 켜를 쓴다. */
+function take(key, force) {
+  const { up = [], takes } = KIT[key], want = up.filter(v => force >= v).length;
+  for (const layer of up.map((_, i) => i).concat(up.length).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))) {
+    const ready = Array.from({ length: takes }, (_, i) => name(key, layer, i)).filter(n => buffers[n]), fresh = ready.filter(n => n !== last[key]);
+    if (ready.length) return (last[key] = (fresh.length ? fresh : ready)[Math.floor(Math.random() * (fresh.length || 1))]);
   }
-  const [name, rate] = hi ? c.hi : c.lo;
-  sample(out, name, t, gain * (c.gain ?? 1), { rate, len: c.len });
 }
-
-const turn = {};
-/** 드럼을 한 번 친다. 살짝 치면 살짝 친 녹음을 쓰고, 세기와 음높이를 아주 조금씩 흔든다. */
-export function drum(part, t = ctx.currentTime, volume = 0.9, out = master) {
-  const key = part === 'snare' && volume < 0.55 ? 'snare-soft' : part;
-  const takes = TAKES[key];
-  if (!takes) return;
-  turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
-  sample(out, takes[turn[key]], t, (key === 'snare-soft' ? 1 : volume) * (0.95 + Math.random() * 0.08), { rate: 0.995 + Math.random() * 0.01 });
+let ringing = []; // 아직 울리는 열린 하이햇
+/** 악보의 한 음을 주법과 세기에 맞는 녹음으로 친다. force는 세기(0~1.1). 울림을 잡는 함수를 돌려준다. */
+export function stroke({ part, art, force = 0.7, hand, len, tone = null }, t = ctx.currentTime, out = master) {
+  const key = ART[part]?.includes(art) ? art : PART[part] ?? part, k = KIT[key], hat = part === 'hihat' || part === 'pedal', weak = hand === 'L' && k.lane === 'snare';
+  const { rate = 1, ...color } = OWN[key]?.(tone ?? {}) ?? tone ?? { pan: k.pan };
+  if (hat) { for (const stop of ringing) stop(t, art === 'open' || art === 'half' ? .07 : .022); ringing = []; } // 닫으면 울리던 것이 잡힌다
+  const stop = sample(out.kit?.[k.lane] ?? out, take(key, force), t, 10 ** (k.level / 20) * force ** 1.5 * (.95 + Math.random() * .1), { ...color, rate: rate * (weak ? .988 : 1) }); // 왼손은 조금 다른 자리를 친다
+  if (hat && key !== 'hat' && key !== 'pedal') ringing.push(stop); else if (len) stop(t + len);
+  return stop;
 }
-
-/** 악보의 한 음을 주법과 손에 맞는 녹음으로 친다. force는 세기(0~1.1). 울림을 잡는 함수를 돌려준다. */
-export function stroke({ part, art, force = 0.7, hand, len, tone }, t = ctx.currentTime, out = master) {
-  const side = hand === 'L' ? 'L' : 'R';
-  let key = part, gain = force;
-  if (part === 'snare') {
-    if (art === 'buzz' || art === 'cross' || art === 'rimshot') { key = art; gain = art === 'buzz' ? force * 1.8 : force; }
-    else if (force < 0.4) { key = `ghost-${side}`; gain = force * 3.4; }
-    else if (force < 0.8) { key = `tap-${side}`; gain = force * 1.45; }
-    else key = side === 'L' ? 'loud-L' : 'snare';
-  } else if (part === 'hihat' && (art === 'open' || art === 'half')) key = art;
-  else if (part === 'ride' && art === 'bell') key = 'bell';
-  const takes = TAKES[key];
-  turn[key] = ((turn[key] ?? -1) + 1) % takes.length;
-  return sample(out, takes[turn[key]], t, gain * (0.95 + Math.random() * 0.08), { ...tone, rate: (tone?.rate ?? 1) * (0.995 + Math.random() * 0.01), len: len && tone?.len ? Math.min(len, tone.len) : len || tone?.len || 0 });
-}
+/** 상품의 음색은 스플래시와 차이나를 크래시 녹음으로 흉내 내던 때의 값이라, 진짜 녹음에 맞게 그만큼 뺀다. */
+const OWN = {
+  splash: ({ rate = 1.55, len = 0, ...c }) => ({ pan: 0, ...c, rate: rate / 1.55, len: len * 2 }),
+  china: ({ rate = 1.1, len = 0, bright = 5, body = -7.5, ...c }) => ({ pan: .4, ...c, rate: rate / 1.1, len: len * 2, bright: bright - 5, body: body + 7.5 }),
+};
 
 /** 셈해서 만든 소리(놀이방)를 낸다. 울림을 잡는 함수를 돌려준다. */
 const wrapped = new WeakMap();
@@ -171,8 +202,8 @@ const LOOKAHEAD = 0.1, TICK_MS = 25;
 export class Runner {
   constructor(sequencer, { play, onEvent, onEnd }) {
     Object.assign(this, { sequencer, play, onEvent, onEnd });
-    this.out = ctx.createGain();
-    this.out.connect(master);
+    this.out = amp(1, master);
+    this.out.kit = Object.fromEntries(Object.entries(master.kit).map(([id, lane]) => [id, amp(1, lane)]));
     this.startedAt = sequencer.nextTime;
     this.queue = [];
     this.alive = true;
@@ -183,16 +214,19 @@ export class Runner {
 
   get elapsed() { return Math.max(0, ctx.currentTime - this.startedAt); }
 
-  #fill() {
+  /** 화면이 잠깐 멈출 만큼 무거운 일을 앞두고, 그동안 울릴 소리를 미리 예약한다. */
+  ahead(sec) { this.#fill(sec); }
+
+  #fill(ahead = LOOKAHEAD) {
     const seq = this.sequencer;
     if (seq.nextTime < ctx.currentTime - 0.05) seq.shiftTo(ctx.currentTime + 0.05);
-    while (!seq.done && seq.nextTime < ctx.currentTime + LOOKAHEAD) {
+    while (!seq.done && seq.nextTime < ctx.currentTime + ahead) {
       const ev = seq.next();
       if (!ev) break; // 프로그램이 끝났다
       this.play(ev, this.out);
       this.queue.push(ev);
     }
-    if (seq.done && !this.ending) this.ending = setTimeout(() => { this.stop(); this.onEnd?.(); }, 900);
+    if (seq.done && !this.ending) this.ending = setTimeout(() => { this.stop(.4); this.onEnd?.(); }, 900);
   }
 
   #draw = () => {
@@ -205,11 +239,14 @@ export class Runner {
     requestAnimationFrame(this.#draw);
   };
 
-  stop() {
+  /** 뚝 끊지 않고 fade초에 걸쳐 잦아든다. */
+  stop(fade = .02) {
     if (!this.alive) return;
     this.alive = false;
     clearInterval(this.timer);
     clearTimeout(this.ending);
-    this.out.disconnect();
+    const all = [this.out, ...Object.values(this.out.kit)];
+    for (const g of all) g.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    setTimeout(() => { for (const g of all) g.disconnect(); }, fade * 7000);
   }
 }

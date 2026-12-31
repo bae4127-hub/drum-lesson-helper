@@ -1,12 +1,12 @@
 // 쇼핑몰의 상품과 택배 규칙. 배송은 주문한 시각에서 계산하므로 앱을 꺼 두어도 진행된다.
 import { PRODUCTS, product, isBulky, inches, listPrice } from './gear.js';
 import { SKINS } from './game.js';
-import { dayKey, addDays, weekday, WEEKDAYS } from './time.js';
+import { dayKey, addDays, weekday } from './time.js';
 
 export const STORE = '둥둥악기', COURIER = '오무엘 택배사';
 export const CUTOFF_HOUR = 14; // 오후 2시까지 결제하면 그날 보낸다
 export const FREE_SHIPPING = 50000, SHIPPING_FEE = 3000;
-export const REQUESTS = ['문 앞에 놓아 주세요', '직접 받을게요', '경비실에 맡겨 주세요', '벨을 누르지 말아 주세요'];
+export const REQUESTS = ['문 앞', '직접 수령', '경비실', '벨 없이 문 앞'];
 
 export const shippingFee = sum => (sum === 0 || sum >= FREE_SHIPPING ? 0 : SHIPPING_FEE);
 /** v5까지의 주문에는 지금은 없는 상품이 있을 수 있다. */
@@ -82,15 +82,13 @@ export function stepsOf(order) {
   ].filter(Boolean);
 }
 
-export const STAGE_NAMES = ['결제완료', '준비중', '배송중', '배송출발', '도착'];
-const STAGE_OF = { paid: 0, ready: 1, pickup: 2, load: 2, hub: 2, unload: 2, out: 3, done: 4 };
-
 /** 지금 어디쯤 왔는가 */
 export function trackOf(order, now = Date.now()) {
   const steps = stepsOf(order), past = steps.filter(s => s.at <= now), last = past.at(-1) ?? steps[0];
   const arrive = steps.at(-1).at;
+  if (order.rush) { const done = steps.at(-1), last = now >= arrive ? done : { ...done, at: null }; return { past: [...past.filter(s => s !== done), last], last, arrive, arrived: true, next: null, canCancel: false }; } // 임시로 모두 도착해 있는 동안. 아직 오지 않은 시각은 적지 않는다
   return {
-    past, last, stage: STAGE_OF[last.key], arrive, arrived: now >= arrive,
+    past, last, arrive, arrived: now >= arrive,
     next: steps.find(s => s.at > now)?.at ?? null,
     canCancel: now < steps.find(s => s.key === 'pickup').at,
   };
@@ -98,9 +96,10 @@ export function trackOf(order, now = Date.now()) {
 
 const hour = h => `${h < 12 ? '오전' : '오후'} ${h > 12 ? h - 12 : h}시`;
 export const timeText = ts => { const d = new Date(ts); return `${hour(d.getHours()).replace('오전 0시', '오전 12시')} ${String(d.getMinutes()).padStart(2, '0')}분`; };
+/** 지난 날: 오늘, 어제, 12월 21일 */
 export function dayText(ts, now = Date.now()) {
-  const day = dayKey(ts), today = dayKey(now), [, m, d] = day.split('-').map(Number), w = WEEKDAYS[weekday(day)];
-  return `${day === today ? '오늘' : day === addDays(today, 1) ? '내일' : day === addDays(today, 2) ? '모레' : `${m}월 ${d}일`}(${w})`;
+  const day = dayKey(ts), today = dayKey(now), [, m, d] = day.split('-').map(Number);
+  return day === today ? '오늘' : day === addDays(today, -1) ? '어제' : `${m}월 ${d}일`;
 }
 /** 지금의 단계. 언제 오는지는 앱 어디에서도 알려 주지 않는다: 택배는 설레야 하니까. */
 export const stageText = (order, now = Date.now()) => { const t = trackOf(order, now); return t.arrived ? '도착' : t.last.name; };
