@@ -1,5 +1,5 @@
 // 악기점: 종류, 기획전, 세일, 입고, 브랜드, 찾기 → 상품 → 장바구니 → 결제. 무엇을 어떻게 진열할지는 shelf.js가, 이달에 무엇이 있는지는 stock.js가 정한다. 첫 화면은 omuel.js
-import { h, s, icon, toast, head, figure, noIme, calm } from './dom.js';
+import { h, s, icon, toast, sheet, line, head, figure, noIme, calm } from './dom.js';
 import { depthOf } from './nav.js';
 import { productStage } from './stage.js';
 import { unlock, stroke } from '../audio.js';
@@ -66,7 +66,8 @@ const shopTop = (app, name = h('span', { class: 'gap' })) => top(app, name, find
 /** 세 곳을 오가는 줄. 어디에 있든 같은 자리에 있다. */
 export function bar(app, at) {
   const here = S.arrivedOrders(app.state).length, tab = (id, name, page, n = 0) => h('button', { 'aria-current': id === at ? 'page' : null, onclick: () => { if (id !== at) app.go('omuel', page); else scrollTo({ top: 0, behavior: calm() ? 'instant' : 'smooth' }); } }, name, n > 0 && h('i', {}, h('span', { class: 'sr' }, '도착 '), String(n)));
-  return h('header', { class: 'om-bar' }, h('h1', { class: 'sr' }, '오무엘'), h('nav', { 'aria-label': '오무엘' }, tab('shop', '악기점', null), tab('bank', '금융', { name: 'bank' }), tab('courier', '택배사', { name: 'courier' }, here)), at === 'shop' && [findButton(app), cartButton(app)]);
+  const menu = h('button', { class: 'iconbtn', 'aria-label': '메뉴', onclick: () => sheet('메뉴', close => h('div', { class: 'lines' }, [['정렬 편집', 'arrange'], ['상품 문의', 'wanted']].map(([name, page]) => line(name, '', () => { close(); go(app, page); })))) }, icon('menu', 23));
+  return h('header', { class: 'om-bar' }, h('h1', { class: 'sr' }, '오무엘'), h('nav', { 'aria-label': '오무엘' }, tab('shop', '악기점', null), tab('bank', '금융', { name: 'bank' }), tab('courier', '택배사', { name: 'courier' }, here)), at === 'shop' && [findButton(app), cartButton(app)], menu);
 }
 const page = (...kids) => h('div', { class: 'page om shop' }, kids);
 

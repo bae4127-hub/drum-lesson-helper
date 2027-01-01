@@ -4,14 +4,15 @@ import { h, icon, figure } from './dom.js';
 import { SHOP, go, bar, look, pic, tag, title, rail, plate, storyPhoto, storyTile, playButton, brandWall } from './shop.js';
 import { bankPage, wallet } from './bank.js';
 import { COURIER_PAGES, porch, boxPic } from './courier.js';
+import { arrangePage, wantedPage } from './arrange.js';
 import { turning } from './turn.js';
 import * as S from '../store.js';
 import { product, inches } from '../gear.js';
 import { saleOf, trackOf, stageText, orderName } from '../shop.js';
-import { shelves, slidesOf, storiesOf, seenOf, saleWeek, priceOf, headsForMine, restOfMine, reachOf } from '../shelf.js';
+import { shelves, slidesOf, storiesOf, seenOf, saleWeek, priceOf, headsForMine, restOfMine, reachOf, frontOrder } from '../shelf.js';
 import { arrivals } from '../stock.js';
 
-const PAGES = { bank: bankPage, ...SHOP, ...COURIER_PAGES };
+const PAGES = { bank: bankPage, ...SHOP, ...COURIER_PAGES, arrange: arrangePage, wanted: wantedPage };
 export const render = app => (PAGES[app.page?.name] ?? front)(app);
 
 /** 진열창의 한 장: 사진, 그 위의 글, 누르면 갈 곳 */
@@ -52,13 +53,28 @@ function front(app) {
   const { state } = app, slides = slidesOf(), days = storiesOf().filter(x => !slides.some(s => s.id === x.id)), fresh = arrivals(), seen = seenOf(state.seen), card = wallet(app);
   const heads = headsForMine(state.gear, g => S.wearOf(state, g)), rest = restOfMine(state.gear), near = reachOf(S.balance(state)), drum = heads && product(heads.drum.id);
   app.live = { tick: card.draw };
-  return h('div', { class: 'page om shop front' }, bar(app, 'shop'), h('div', { class: 'om-first' }, show(app, slides), card.el), parcels(app),
-    part(seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen))),
-    fold('카테고리', h('nav', { class: 'om-kinds', 'aria-label': '카테고리' }, shelves().map(k => h('button', { onclick: () => go(app, 'goods', { id: k.id }) }, pic(k.face), h('span', {}, k.name))))),
-    part(fresh.length > 0 && h('section', { class: 'om-fresh' }, title('이달의 입고', `${fresh.length}개`, () => go(app, 'fresh')), rail(app, fresh))),
-    fold('브랜드', brandWall(app)),
-    part(days.slice(0, 2).map(x => story(app, x)), days.length > 2 && h('section', {}, title('기획전'), h('div', { class: 'om-tiles' }, days.slice(2, 8).map(x => storyTile(app, x))))),
-    part(heads && h('section', {}, title('내 드럼에 맞는 헤드', `${drum.name} ${inches(drum)}″${heads.worn >= .6 ? ' · 많이 닳은 헤드' : ''}`), rail(app, heads.list, { size: inches(drum) })),
-      rest && h('section', {}, title('내 드럼과 같은 시리즈', `${rest.of.brand} ${rest.of.name}`), rail(app, rest.list)),
-      near.length > 0 && h('section', {}, title('잔액으로 가능', `${near.length}개`), rail(app, near.slice(0, 12)))));
+  const blocks = {
+    show: () => h('div', { class: 'om-first' }, show(app, slides), card.el),
+    parcels: () => parcels(app),
+    story1: () => days[0] && story(app, days[0]),
+    story2: () => days[1] && story(app, days[1]),
+    stories: () => days.length > 2 && h('section', {}, title('기획전'), h('div', { class: 'om-tiles' }, days.slice(2, 8).map(x => storyTile(app, x)))),
+    seen: () => seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen)),
+    kinds: () => fold('카테고리', h('nav', { class: 'om-kinds', 'aria-label': '카테고리' }, shelves().map(k => h('button', { onclick: () => go(app, 'goods', { id: k.id }) }, pic(k.face), h('span', {}, k.name))))),
+    fresh: () => fresh.length > 0 && h('section', { class: 'om-fresh' }, title('이달의 입고', `${fresh.length}개`, () => go(app, 'fresh')), rail(app, fresh)),
+    brands: () => fold('브랜드', brandWall(app)),
+    heads: () => heads && h('section', {}, title('내 드럼에 맞는 헤드', `${drum.name} ${inches(drum)}″${heads.worn >= .6 ? ' · 많이 닳은 헤드' : ''}`), rail(app, heads.list, { size: inches(drum) })),
+    series: () => rest && h('section', {}, title('내 드럼과 같은 시리즈', `${rest.of.brand} ${rest.of.name}`), rail(app, rest.list)),
+    reach: () => near.length > 0 && h('section', {}, title('잔액으로 가능', `${near.length}개`), rail(app, near.slice(0, 12))),
+  };
+  // 이어지는 같은 무리는 줄 하나 아래에 모은다. 접는 것은 제 줄이 있고, 맨 위의 진열창과 그 밑의 택배에는 줄이 없다
+  const out = [];
+  let group = null;
+  for (const [id, el] of frontOrder(state.front).map(id => [id, blocks[id]()]).filter(x => x[1])) {
+    const bare = GROUP[id] === 'fold' || (id === 'show' && !out.length) || (id === 'parcels' && (!out.length || group === 'top'));
+    if (!bare && group === GROUP[id] && group !== 'top') out.at(-1).append(el); else out.push(bare ? el : part(el));
+    group = bare && GROUP[id] === 'top' ? 'top' : bare || GROUP[id] === 'top' ? null : GROUP[id];
+  }
+  return h('div', { class: 'page om shop front' }, bar(app, 'shop'), out);
 }
+const GROUP = { show: 'top', parcels: 'top', story1: 'story', story2: 'story', stories: 'story', seen: 'seen', kinds: 'fold', fresh: 'fresh', brands: 'fold', heads: 'mine', series: 'mine', reach: 'mine' };

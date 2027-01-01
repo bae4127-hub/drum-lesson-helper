@@ -1,11 +1,11 @@
 // 인터넷이 없어도 열리게 한다. 파일을 바꾸면 VERSION을 올린다.
 // 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
-const VERSION = 'v12';
+const VERSION = 'v13';
 const list = (dir, ext, names) => names.trim().split(/\s+/).map(n => `${dir}/${n}.${ext}`);
 const FILES = [
   './', 'styles.css', 'collection.css', 'shop.css', 'play.css', 'today.css', 'metro.css', 'machine.css', 'gallery.css', 'tuner.css', 'manifest.webmanifest',
   ...list('icons', 'png', 'icon-180 icon-192 icon-512 maskable-192 maskable-512'),
-  ...list('src', 'js', `about app articles audio clicks course ear exhibits foley gallery game gear glyphs ledger models notate packs pattern persist pitch play/goods play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints punch room sequencer shapes shelf shop steps stock store surface themes time tone transcript tuning ui/bank ui/bonus ui/compose ui/courier ui/diary ui/dom ui/drums ui/editor ui/gallery ui/gallery-light ui/gallery-room ui/install ui/lcd ui/learn ui/lessons ui/log ui/machine ui/metro ui/nav ui/omuel ui/play ui/room ui/score ui/shop ui/stage ui/store ui/struck ui/themes ui/today ui/tuner ui/turn ui/unbox ui/views ui/wheel wear wear-worker`),
+  ...list('src', 'js', `about app articles audio clicks course ear exhibits foley gallery game gear glyphs ledger models notate packs pattern persist pitch play/goods play/looks play/made play/metal play/skin play/voice play/voice-worker play/wood play/works prints punch room sequencer shapes shelf shop steps stock store surface themes time tone transcript tuning ui/arrange ui/bank ui/bonus ui/compose ui/courier ui/diary ui/dom ui/drums ui/editor ui/gallery ui/gallery-light ui/gallery-room ui/install ui/lcd ui/learn ui/lessons ui/log ui/machine ui/metro ui/nav ui/omuel ui/play ui/room ui/score ui/shop ui/stage ui/store ui/struck ui/themes ui/today ui/tuner ui/turn ui/unbox ui/views ui/wheel wear wear-worker`),
   'lib/three.js', 'lib/marks.js', 'lib/physics.js', 'fonts/suit.woff2',
   ...list('gallery', 'webp', `d-arc d-globe d-picture d-night i-arc i-globe i-picture i-night env-arc env-globe env-picture env-night floor rug rug-tone`), 'gallery/light.json',
   ...list('img', 'webp', `dial stick`),

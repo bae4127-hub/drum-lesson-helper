@@ -1,4 +1,4 @@
-// 하루 목표를 채운 날의 성과금: 축하 화면과 폭죽, 북 굴림과 뽑기, 그리고 치는 중의 조용한 표시.
+// 하루 목표를 채운 날의 상여금: 축하 화면과 폭죽, 북 굴림과 뽑기, 그리고 치는 중의 조용한 표시.
 // 액수는 store.js의 drawBonus가 누르는 순간에 정해 적는다. 여기의 움직임은 이미 적힌 액수를 보여 줄 뿐이다.
 import { h, icon, calm } from './dom.js';
 import { unlock, context, speaker, stroke } from '../audio.js';
@@ -33,16 +33,19 @@ function cheer() {
 }
 globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && host) later(); });
 
-/** 오늘 화면의 자리: 받을 것이 있으면 뽑는 단추, 치는 중이면 표시만 */
+/** 오늘 화면의 자리. 언제나 보인다: 남은 시간 → (치는 중이면 표시만) → 받는 단추 → 받은 액수 */
 export function bonusSlot(app) {
   const el = h('div', { class: 'bonus-slot' });
   let was = '';
   const draw = () => {
-    const day = due(app)[0], busy = app.practice.running, key = day ? `${day} ${busy}` : '';
+    const day = due(app)[0], busy = app.practice.running, got = S.bonusOf(app.state, dayKey()), { minutes, left } = S.bonusLeft(app.state, dayKey(), running(app));
+    const rest = spell(Math.ceil(left / 60) * 60), higher = minutes > app.state.settings.goalMinutes, key = day ? `${day} ${busy}` : got ? `got ${got}` : `${minutes} ${higher} ${rest}`;
     if (key === was) return;
     was = key;
-    el.replaceChildren(...!day ? [] : [busy ? h('p', { class: 'bonus-mark' }, titleOf(day))
-      : h('button', { type: 'button', class: 'bonus-call', onclick: () => show(app, day, true) }, h('small', {}, titleOf(day)), h('b', {}, '성과금 뽑기'))]);
+    el.replaceChildren(day && busy ? h('p', { class: 'bonus-mark' }, titleOf(day))
+      : day ? h('button', { type: 'button', class: 'bonus-call', onclick: () => show(app, day, true) }, h('small', {}, titleOf(day)), h('b', {}, '상여금 받기'))
+      : got ? h('p', { class: 'bonus-call rest' }, h('small', {}, '오늘 상여금'), h('b', {}, won(got)))
+      : h('button', { type: 'button', class: 'bonus-call rest', onclick: () => app.go('metro') }, h('small', {}, '목표 달성 상여금', higher && h('span', {}, `오늘 가장 높았던 목표 ${spell(minutes * 60)} 기준`)), h('b', {}, `${rest} 남음`)));
   };
   draw();
   return { el, draw };
@@ -238,7 +241,7 @@ function show(app, day, straight = false) {
     targets = digits.map((d, i) => Number(d) - (i ? 0 : 1));
     shut.hidden = true;
     foot.replaceChildren();
-    mid.replaceChildren(h('p', { class: 'bonus-label' }, '목표 달성 성과금'),
+    mid.replaceChildren(h('p', { class: 'bonus-label' }, '목표 달성 상여금'),
       h('p', { class: 'bonus-sum' }, h('span', { 'aria-hidden': 'true' }, reels.slice(0, 3).map(r => r.el), h('em', {}, ','), reels.slice(3).map(r => r.el), h('small', {}, '원'))));
     sky?.stop();
     view.classList.add('rolling');
@@ -307,6 +310,6 @@ function show(app, day, straight = false) {
   if (!calm()) sky = fireworks(canvas, [vivid(c.gold), vivid(c.accent, c.gold), vivid(c.hero, c.accent)]);
   if (straight) return roll();
   mid.replaceChildren(h('p', { class: 'bonus-hail' }, '축하합니다'), h('h2', {}, titleOf(day)), h('p', { class: 'bonus-time' }, spell(S.daySeconds(app.state, day))));
-  foot.replaceChildren(button('성과금 뽑기', roll));
+  foot.replaceChildren(button('상여금 받기', roll));
   sky?.party(PARTY);
 }

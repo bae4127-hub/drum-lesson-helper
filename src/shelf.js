@@ -16,6 +16,17 @@ const known = now => [...onShelf(now), ...soldOut(now)];
 /** 본 것 가운데 지금 보여 줄 수 있는 것 */
 export const seenOf = (ids, now) => ids.filter(id => hasCome(id, now)).map(product);
 
+// ── 첫 화면의 차례 ─────────────────────────────────────
+/** 오무엘 첫 화면의 부분들. 기본 순서 */
+export const FRONT = ['show', 'parcels', 'story1', 'story2', 'stories', 'seen', 'kinds', 'fresh', 'brands', 'heads', 'series', 'reach'];
+/** 정해 둔 차례. 모르는 것은 빼고, 나중에 새로 생긴 부분은 기본 순서에서 바로 앞에 있던 것 뒤에 넣는다 */
+export function frontOrder(saved = []) {
+  const out = [...new Set(saved)].filter(id => FRONT.includes(id));
+  if (!out.length) return [...FRONT];
+  FRONT.forEach((id, i) => { if (!out.includes(id)) out.splice(i ? out.indexOf(FRONT[i - 1]) + 1 : 0, 0, id); });
+  return out;
+}
+
 // ── 기획전 ────────────────────────────────────────────
 /** 작은 기획전 하나: 고른 것들과, 세트면 함께 살 때의 줄(색까지). 사진에 나온 것이 품절이면 걸지 않는다 */
 export function storyOf(id, now = Date.now()) {

@@ -81,11 +81,13 @@
 .today-goal > input:not(.hidden) { width: 3.2em; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: center; color: var(--ink); font-size: 1.06rem; font-variant-numeric: tabular-nums; }
 .today-goal > input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
 
-/* 목표 달성 성과금: 오늘 화면의 단추와 표시 */
+/* 목표 달성 상여금: 오늘 화면의 단추와 표시 */
 .bonus-slot:empty { display: none; }
 .bonus-slot { display: grid; padding-bottom: 14px; }
 .bonus-call { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 8px 18px; border: 0; border-radius: var(--r); background: var(--gold); color: var(--on-gold); }
-.bonus-call small { color: inherit; font-weight: 500; }
+.bonus-call small { color: inherit; font-weight: 500; text-align: left; }
+.bonus-call.rest { background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; }
+.bonus-call small span { display: block; margin-top: 2px; font-size: .8rem; font-weight: 400; }
 .bonus-call b { font-weight: 600; font-size: 1.06rem; white-space: nowrap; }
 .bonus-mark { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: .875rem; font-weight: 600; }
 .bonus-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }

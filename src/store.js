@@ -26,7 +26,9 @@ export const createState = () => ({
   sessions: [],
   currency: 'won', // 없으면 점수를 쓰던 때의 자료
   ledger: [], // 통장: { id, amount(원), note, at }
-  bonus: { goals: {}, cheered: null }, // 목표 달성 성과금: 날마다 그날 걸었던 가장 높은 목표(분), 축하 화면을 띄운 마지막 날
+  bonus: { goals: {}, cheered: null }, // 목표 달성 상여금: 날마다 그날 걸었던 가장 높은 목표(분), 축하 화면을 띄운 마지막 날
+  front: [], // 오무엘 첫 화면의 차례. 비면 기본 순서(shelf.js의 FRONT)
+  wanted: [], // 들여왔으면 하는 상품: { id, text, at, sent(보낸 때) }
   wish: null, // 돈을 모아 사려는 상품. 고르기 전에는 비어 있다
   cart: [], // { id, finish, size, head, reso(함께 끼워 올 상피와 하피) }
   orders: [], // 주문: { id, at, items: [{ id, finish, size, head, reso, price }], fee, total, request, canceledAt, openedAt, told, before(되돌릴 때 돌려놓을 장바구니와 목표) }
@@ -215,11 +217,11 @@ export function streak(state, today) {
   return n;
 }
 
-// ── 목표 달성 성과금 ──────────────────────────────────
+// ── 목표 달성 상여금 ──────────────────────────────────
 export const BONUS = { min: 100000, max: 300000, step: 100 };
 /** 정산하며 1초 아래를 버리므로 1초는 봐준다 */
 export const reached = (seconds, goalSeconds) => seconds >= goalSeconds - 1;
-/** 그날 걸었던 가장 높은 목표를 적어 둔다. 낮춰도 그날의 성과금은 쉬워지지 않는다 */
+/** 그날 걸었던 가장 높은 목표를 적어 둔다. 낮춰도 그날의 상여금은 쉬워지지 않는다 */
 export function markGoal(state, day = dayKey()) { state.bonus.goals[day] = Math.max(state.bonus.goals[day] ?? 0, state.settings.goalMinutes); }
 export const bonusOf = (state, day) => state.ledger.find(e => e.id === `goal:${day}`)?.amount ?? 0;
 /**
@@ -232,11 +234,16 @@ export function bonusDue(state, today = dayKey(), running = null) {
     return minutes > 0 && !bonusOf(state, day) && reached(daySeconds(state, day) + (live ? running.seconds : 0), minutes * 60);
   });
 }
+/** 그날의 상여금까지: minutes는 채워야 할 목표(그날 걸었던 가장 높은 것), left는 남은 초 */
+export function bonusLeft(state, day = dayKey(), running = null) {
+  const minutes = Math.max(state.bonus.goals[day] ?? 0, state.settings.goalMinutes);
+  return { minutes, left: Math.max(0, minutes * 60 - daySeconds(state, day) - (running?.day === day ? running.seconds : 0)) };
+}
 /** 뽑는 순간에 액수를 정해 바로 적는다. 받을 날이 아니면 0 */
 export function drawBonus(state, day, rng = Math.random, now = Date.now()) {
   if (!bonusDue(state, dayKey(now)).includes(day)) return 0;
   const { min, max, step } = BONUS;
-  return post(state, `goal:${day}`, min + Math.floor(rng() * ((max - min) / step + 1)) * step, '목표 달성 성과금', now);
+  return post(state, `goal:${day}`, min + Math.floor(rng() * ((max - min) / step + 1)) * step, '목표 달성 상여금', now);
 }
 
 // ── 배우기 ────────────────────────────────────────────

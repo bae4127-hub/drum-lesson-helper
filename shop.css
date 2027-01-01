@@ -100,6 +100,12 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .om-fold.open .om-folded { grid-template-rows: 1fr; opacity: 1; }
 .om-folded > div > * { margin-block: 8px 44px; }
 .om > .om-fold + * { margin-top: 0; }
+.om > .om-bar + .om-part { padding-top: 0; border-top: 0; }
+/* 정렬 편집 */
+.om-arrange > li { background: var(--floor); padding: 6px 0; user-select: none; -webkit-user-select: none; }
+.om-arrange small { display: block; }
+.om-arrange .grip { margin-right: -10px; touch-action: none; cursor: grab; }
+.om-arrange .held { position: relative; z-index: 1; transition: none; box-shadow: 0 6px 22px rgb(0 0 0 / .18); }
 @media (prefers-reduced-motion: reduce) { .om-folded, .om-fold .om-h .icon { transition: none; } }
 .om-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 10px; }
 .om-kinds button { display: grid; gap: 6px; padding: 0; border: 0; background: none; text-align: center; font-size: .9rem; font-weight: 500; }
