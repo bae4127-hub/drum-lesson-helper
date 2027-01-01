@@ -1,6 +1,6 @@
 // 인터넷이 없어도 열리게 한다. 파일을 바꾸면 VERSION을 올린다.
 // 새 버전은 다 내려받은 뒤 기다렸다가, 앱을 닫았다 열거나 '바꾸기'를 누르면 바뀐다(옛 화면과 새 코드가 섞이지 않게).
-const VERSION = 'v13';
+const VERSION = 'v14';
 const list = (dir, ext, names) => names.trim().split(/\s+/).map(n => `${dir}/${n}.${ext}`);
 const FILES = [
   './', 'styles.css', 'collection.css', 'shop.css', 'play.css', 'today.css', 'metro.css', 'machine.css', 'gallery.css', 'tuner.css', 'manifest.webmanifest',
@@ -71,7 +71,9 @@ self.addEventListener('install', e => e.waitUntil(
 self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// 주소에서 ?뒤를 떼고 찾는다. ignoreSearch는 저장한 것을 모두 훑어서, 파일이 500개를 넘으면 하나에 몇 초씩 걸린다
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.open(VERSION).then(c => c.match(e.request, { ignoreSearch: true })).then(hit => hit ?? fetch(e.request)));
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(caches.open(VERSION).then(c => c.match(url.origin + url.pathname)).then(hit => hit ?? fetch(e.request)));
 });
