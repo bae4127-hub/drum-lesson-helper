@@ -1,6 +1,6 @@
 // 오무엘의 첫 화면은 악기점이다. 저절로 넘어가는 진열창, 잔액, 도착한 상자가 먼저 보이고, 줄 하나 아래부터 물건을 고르는 곳이다.
 // 금융과 택배사는 언제나 위의 한 줄에 있다.
-import { h, figure } from './dom.js';
+import { h, icon, figure } from './dom.js';
 import { SHOP, go, bar, look, pic, tag, title, rail, plate, storyPhoto, storyTile, playButton, brandWall } from './shop.js';
 import { bankPage, wallet } from './bank.js';
 import { COURIER_PAGES, porch, boxPic } from './courier.js';
@@ -38,16 +38,27 @@ function parcels(app) {
 /** 새로운 부분의 시작. 위에 줄이 하나 있다. 담을 것이 없으면 줄도 없다 */
 const part = (...kids) => kids.some(Boolean) && h('div', { class: 'om-part' }, kids);
 
+/** 제목만 보이다가 누르면 펼쳐지는 부분. 앱을 켤 때는 접혀 있고, 펼친 것은 다른 화면에 다녀와도 그대로다 */
+const unfolded = new Set();
+function fold(name, body) {
+  const inner = h('div', { class: 'om-folded', id: `fold-${name}` }, h('div', {}, body)), button = h('button', { 'aria-controls': inner.id, onclick: () => { if (!unfolded.delete(name)) unfolded.add(name); draw(); } }, h('b', {}, name), icon('next', 20));
+  const el = h('section', { class: 'om-fold' }, h('h2', { class: 'om-h' }, button), inner);
+  const draw = () => { const open = unfolded.has(name); el.classList.toggle('open', open); button.setAttribute('aria-expanded', String(open)); inner.inert = !open; };
+  draw();
+  return el;
+}
+
 function front(app) {
   const { state } = app, slides = slidesOf(), days = storiesOf().filter(x => !slides.some(s => s.id === x.id)), fresh = arrivals(), seen = seenOf(state.seen), card = wallet(app);
   const heads = headsForMine(state.gear, g => S.wearOf(state, g)), rest = restOfMine(state.gear), near = reachOf(S.balance(state)), drum = heads && product(heads.drum.id);
   app.live = { tick: card.draw };
   return h('div', { class: 'page om shop front' }, bar(app, 'shop'), h('div', { class: 'om-first' }, show(app, slides), card.el), parcels(app),
-    part(h('nav', { class: 'om-kinds', 'aria-label': '종류' }, shelves().map(k => h('button', { onclick: () => go(app, 'goods', { id: k.id }) }, pic(k.face), h('span', {}, k.name)))), h('section', {}, title('브랜드'), brandWall(app))),
+    part(seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen))),
+    fold('카테고리', h('nav', { class: 'om-kinds', 'aria-label': '카테고리' }, shelves().map(k => h('button', { onclick: () => go(app, 'goods', { id: k.id }) }, pic(k.face), h('span', {}, k.name))))),
     part(fresh.length > 0 && h('section', { class: 'om-fresh' }, title('이달의 입고', `${fresh.length}개`, () => go(app, 'fresh')), rail(app, fresh))),
+    fold('브랜드', brandWall(app)),
     part(days.slice(0, 2).map(x => story(app, x)), days.length > 2 && h('section', {}, title('기획전'), h('div', { class: 'om-tiles' }, days.slice(2, 8).map(x => storyTile(app, x))))),
     part(heads && h('section', {}, title('내 드럼에 맞는 헤드', `${drum.name} ${inches(drum)}″${heads.worn >= .6 ? ' · 많이 닳은 헤드' : ''}`), rail(app, heads.list, { size: inches(drum) })),
       rest && h('section', {}, title('내 드럼과 같은 시리즈', `${rest.of.brand} ${rest.of.name}`), rail(app, rest.list)),
-      near.length > 0 && h('section', {}, title('잔액으로 가능', `${near.length}개`), rail(app, near.slice(0, 12)))),
-    part(seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen))));
+      near.length > 0 && h('section', {}, title('잔액으로 가능', `${near.length}개`), rail(app, near.slice(0, 12)))));
 }

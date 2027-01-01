@@ -89,6 +89,18 @@ body:has(#view > .way:not(.coming, .leaving)) { background: color-mix(in srgb, #
 .om-tiles .om-plate, .om-reel .om-plate { padding: 0 16px 16px; }
 .om-tiles .om-plate b, .om-reel .om-plate b { font-size: 1.15rem; letter-spacing: -.03em; }
 :is(.om-tiles, .om-reel) .om-plate small { display: none; }
+/* 제목만 보이다가 펼쳐지는 부분. 접혀 있으면 줄과 줄 사이의 한 칸이다 */
+.om-fold { border-top: 1px solid color-mix(in srgb, var(--ink) 34%, var(--floor)); }
+.om-fold .om-h { margin: 0; }
+.om-fold .om-h button { min-height: 72px; }
+.om-fold .om-h .icon { transform: rotate(90deg); transition: transform .32s ease; }
+.om-fold.open .om-h .icon { transform: rotate(-90deg); }
+.om-folded { display: grid; grid-template-rows: 0fr; grid-template-columns: minmax(0, 1fr); opacity: 0; transition: grid-template-rows .36s ease, opacity .36s ease; }
+.om-folded > div { min-height: 0; overflow: hidden; }
+.om-fold.open .om-folded { grid-template-rows: 1fr; opacity: 1; }
+.om-folded > div > * { margin-block: 8px 44px; }
+.om > .om-fold + * { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .om-folded, .om-fold .om-h .icon { transition: none; } }
 .om-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 10px; }
 .om-kinds button { display: grid; gap: 6px; padding: 0; border: 0; background: none; text-align: center; font-size: .9rem; font-weight: 500; }
 .om-kinds .om-pic { width: 100%; }

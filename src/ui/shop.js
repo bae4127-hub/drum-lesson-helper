@@ -160,7 +160,7 @@ function findPage(app) {
     if (key === shown || (composing && !list.length && shown)) return; // 글자를 조합하는 중에 목록이 깜박이지 않게
     shown = key;
     const near = placesOf(q), places = [...kinds(near.kinds), ...makers(near.brands)];
-    out.replaceChildren(...(!q ? [seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen)), h('section', {}, title('종류'), h('div', { class: 'om-chips wrap' }, kinds(shelves()))), h('section', {}, title('브랜드'), brandWall(app))]
+    out.replaceChildren(...(!q ? [seen.length > 0 && h('section', {}, title('최근 본 상품'), rail(app, seen)), h('section', {}, title('카테고리'), h('div', { class: 'om-chips wrap' }, kinds(shelves()))), h('section', {}, title('브랜드'), brandWall(app))]
       : [places.length > 0 && h('div', { class: 'om-chips wrap' }, places), list.length ? h('p', { class: 'om-note' }, `${list.length}개`) : h('p', { class: 'om-none' }, '검색 결과 없음'), list.length > 0 && grid(app, list)]).filter(Boolean));
     if (!calm()) out.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
   }
